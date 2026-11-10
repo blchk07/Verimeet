@@ -1,0 +1,1 @@
+"""VeriMeet backend application package."""
