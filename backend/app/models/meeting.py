@@ -80,6 +80,18 @@ class Meeting(Base):
     audio_files: Mapped[list["AudioFile"]] = relationship(
         back_populates="meeting", cascade="all, delete-orphan"
     )
+    transcript_segments: Mapped[list["TranscriptSegment"]] = relationship(
+        back_populates="meeting", cascade="all, delete-orphan"
+    )
+    summary_items: Mapped[list["SummaryItem"]] = relationship(
+        back_populates="meeting", cascade="all, delete-orphan"
+    )
+    tasks: Mapped[list["Task"]] = relationship(
+        back_populates="meeting", cascade="all, delete-orphan"
+    )
+    markers: Mapped[list["MeetingMarker"]] = relationship(
+        back_populates="meeting", cascade="all, delete-orphan"
+    )
 
 
 class MeetingParticipant(Base):
