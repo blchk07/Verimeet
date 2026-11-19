@@ -1,0 +1,49 @@
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.v1 import auth, health, users
+from app.core.config import settings
+from app.core.exceptions import AppError
+from app.core.i18n import resolve_locale, t
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    application = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description=(
+            "REST API серверної частини програмної системи «VeriMeet» "
+            "для перетворення записів зустрічей на перевірювані знання та завдання."
+        ),
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @application.exception_handler(AppError)
+    def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
+        locale = resolve_locale(request.headers.get("Accept-Language"))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error_code": exc.message_key,
+                "detail": t(exc.message_key, locale, **exc.params),
+            },
+        )
+
+    prefix = settings.api_v1_prefix
+    application.include_router(health.router, prefix=prefix)
+    application.include_router(auth.router, prefix=prefix)
+    application.include_router(users.router, prefix=prefix)
+
+    return application
+
+
+app = create_app()
