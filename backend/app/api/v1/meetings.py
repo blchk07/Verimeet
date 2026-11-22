@@ -1,0 +1,117 @@
+import uuid
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.db.session import get_db
+from app.models.user import User
+from app.schemas.meeting import (
+    MeetingCreate,
+    MeetingResponse,
+    MeetingUpdate,
+    ParticipantAddRequest,
+    ParticipantResponse,
+)
+from app.services import meeting_service
+
+router = APIRouter(prefix="/meetings", tags=["meetings"])
+
+
+@router.post("", response_model=MeetingResponse, status_code=status.HTTP_201_CREATED)
+def create_meeting(
+    payload: MeetingCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MeetingResponse:
+    meeting = meeting_service.create_meeting(db, current_user, payload)
+    return MeetingResponse.model_validate(meeting)
+
+
+@router.get("", response_model=list[MeetingResponse])
+def list_meetings(
+    q: str | None = Query(default=None, max_length=100),
+    status_filter: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[MeetingResponse]:
+    meetings = meeting_service.list_accessible_meetings(
+        db, current_user, q=q, status_filter=status_filter, limit=limit, offset=offset
+    )
+    return [MeetingResponse.model_validate(m) for m in meetings]
+
+
+@router.get("/{meeting_id}", response_model=MeetingResponse)
+def get_meeting(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MeetingResponse:
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user)
+    return MeetingResponse.model_validate(meeting)
+
+
+@router.patch("/{meeting_id}", response_model=MeetingResponse)
+def update_meeting(
+    meeting_id: uuid.UUID,
+    payload: MeetingUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MeetingResponse:
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
+    updated = meeting_service.update_meeting(db, meeting, payload)
+    return MeetingResponse.model_validate(updated)
+
+
+@router.delete("/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_meeting(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Permanent GDPR-compliant meeting removal across DB tables."""
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_owner=True)
+    meeting_service.delete_meeting_gdpr(db, meeting, current_user)
+
+
+@router.post(
+    "/{meeting_id}/participants",
+    response_model=ParticipantResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_participant(
+    meeting_id: uuid.UUID,
+    payload: ParticipantAddRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ParticipantResponse:
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_owner=True)
+    participant = meeting_service.add_participant(db, meeting, payload)
+    return ParticipantResponse.model_validate(participant)
+
+
+@router.get("/{meeting_id}/participants", response_model=list[ParticipantResponse])
+def list_participants(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ParticipantResponse]:
+    meeting_service.get_meeting_checked(db, meeting_id, current_user)
+    participants = meeting_service.list_participants(db, meeting_id)
+    return [ParticipantResponse.model_validate(p) for p in participants]
+
+
+@router.delete(
+    "/{meeting_id}/participants/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_participant(
+    meeting_id: uuid.UUID,
+    user_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    meeting_service.get_meeting_checked(db, meeting_id, current_user, require_owner=True)
+    meeting_service.remove_participant(db, meeting_id, user_id)

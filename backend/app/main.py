@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import auth, devices, health, users
+from app.api.v1 import auth, devices, health, meetings, users
 from app.core.config import settings
 from app.core.exceptions import AppError
 from app.core.i18n import resolve_locale, t
@@ -44,6 +44,7 @@ def create_app() -> FastAPI:
     application.include_router(users.router, prefix=prefix)
     application.include_router(devices.user_devices_router, prefix=prefix)
     application.include_router(devices.device_agent_router, prefix=prefix)
+    application.include_router(meetings.router, prefix=prefix)
 
     return application
 
