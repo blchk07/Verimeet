@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.i18n import resolve_locale
 from app.core.security import decode_access_token, hash_device_token
+from app.core.storage import LocalFileStorage
 from app.db.session import get_db
 from app.models.device import IoTDevice
 from app.models.user import User
@@ -18,6 +19,11 @@ oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.api_v1_prefix}/auth/login",
     auto_error=False,
 )
+
+
+def get_storage() -> LocalFileStorage:
+    """Provide configured local file storage backend."""
+    return LocalFileStorage(settings.storage_path)
 
 
 def get_request_locale(request: Request) -> str:

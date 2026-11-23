@@ -3,7 +3,8 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_storage
+from app.core.storage import LocalFileStorage
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.meeting import (
@@ -70,10 +71,11 @@ def delete_meeting(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    storage: LocalFileStorage = Depends(get_storage),
 ) -> None:
-    """Permanent GDPR-compliant meeting removal across DB tables."""
+    """Permanent GDPR-compliant meeting removal across DB tables and file storage."""
     meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_owner=True)
-    meeting_service.delete_meeting_gdpr(db, meeting, current_user)
+    meeting_service.delete_meeting_gdpr(db, meeting, current_user, storage=storage)
 
 
 @router.post(
