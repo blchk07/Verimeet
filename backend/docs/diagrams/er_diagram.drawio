@@ -1,0 +1,262 @@
+<mxfile host="app.diagrams.net" agent="Mozilla/5.0 draw.io">
+  <diagram name="VeriMeet Conceptual ER Diagram" id="verimeet_er_diagram">
+    <mxGraphModel dx="1704" dy="912" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1680" pageHeight="1260" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="e_user" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#2C3E50;fontColor=#FFFFFF;strokeColor=#2C3E50;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Користувач (User)" vertex="1">
+          <mxGeometry height="146" width="260" x="100" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_user_0" parent="e_user" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID користувача" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_user_1" parent="e_user" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="UQ  Email (унікальний)" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_user_2" parent="e_user" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      ПІБ та роль у системі" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_user_3" parent="e_user" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Локаль (uk / en)" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_user_4" parent="e_user" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Часовий пояс та міри" vertex="1">
+          <mxGeometry height="20" width="260" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_user_5" parent="e_user" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Статус активності" vertex="1">
+          <mxGeometry height="20" width="260" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="e_iot_device" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="IoT-пристрій (IoTDevice)" vertex="1">
+          <mxGeometry height="126" width="260" x="110" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_iot_device_0" parent="e_iot_device" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID пристрою" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_iot_device_1" parent="e_iot_device" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="UQ  Апаратний ID (RPi Zero 2 W)" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_iot_device_2" parent="e_iot_device" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Назва та версія ПЗ" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_iot_device_3" parent="e_iot_device" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Пам&#39;ять MicroSD та LED" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_iot_device_4" parent="e_iot_device" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Час останнього зв&#39;язку" vertex="1">
+          <mxGeometry height="20" width="260" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="e_audit_log" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Запис аудиту (AuditLog)" vertex="1">
+          <mxGeometry height="106" width="260" x="110" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audit_log_0" parent="e_audit_log" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID події аудиту" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audit_log_1" parent="e_audit_log" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Дія та цільова сутність" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audit_log_2" parent="e_audit_log" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Деталі (GDPR / згода)" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audit_log_3" parent="e_audit_log" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Часова мітка UTC" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="e_meeting_participant" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Участь у зустрічі" vertex="1">
+          <mxGeometry height="86" width="260" x="480" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_participant_0" parent="e_meeting_participant" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID доступу" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_participant_1" parent="e_meeting_participant" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Рівень прав (editor / viewer)" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_participant_2" parent="e_meeting_participant" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Дата надання доступу" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="e_task" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Завдання (Task)" vertex="1">
+          <mxGeometry height="126" width="260" x="550" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_task_0" parent="e_task" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID завдання" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_task_1" parent="e_task" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Назва, опис і цитата" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_task_2" parent="e_task" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Статус (очікує → готово)" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_task_3" parent="e_task" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Дедлайн та пріоритет S" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_task_4" parent="e_task" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Час погодження виконавцем" vertex="1">
+          <mxGeometry height="20" width="260" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="e_meeting" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#2C3E50;fontColor=#FFFFFF;strokeColor=#2C3E50;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Зустріч (Meeting)" vertex="1">
+          <mxGeometry height="126" width="260" x="860" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_0" parent="e_meeting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID зустрічі" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_1" parent="e_meeting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      ID офлайн-сесії пристрою" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_2" parent="e_meeting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Назва, опис і мова" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_3" parent="e_meeting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Статус обробки" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_4" parent="e_meeting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Початок і кінець (UTC)" vertex="1">
+          <mxGeometry height="20" width="260" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="e_recording_consent" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Згода на запис (Consent)" vertex="1">
+          <mxGeometry height="126" width="260" x="690" y="710" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_consent_0" parent="e_recording_consent" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID згоди (1:1)" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_consent_1" parent="e_recording_consent" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Спосіб підтвердження" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_consent_2" parent="e_recording_consent" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Видимий LED = true" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_consent_3" parent="e_recording_consent" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Учасники та SHA-256 1-го блока" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_consent_4" parent="e_recording_consent" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Час фіксації згоди" vertex="1">
+          <mxGeometry height="20" width="260" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="e_meeting_marker" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Мітка / Фото дошки" vertex="1">
+          <mxGeometry height="106" width="260" x="520" y="880" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_marker_0" parent="e_meeting_marker" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID мітки" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_marker_1" parent="e_meeting_marker" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Тип (момент / фото дошки)" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_marker_2" parent="e_meeting_marker" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Системний час та зміщення Δt" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_meeting_marker_3" parent="e_meeting_marker" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Підпис та SHA-256 знімка" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="e_audio_file" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Аудіозапис (AudioFile)" vertex="1">
+          <mxGeometry height="106" width="260" x="1170" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audio_file_0" parent="e_audio_file" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID аудіоблока" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audio_file_1" parent="e_audio_file" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Індекс блока та файл" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audio_file_2" parent="e_audio_file" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Контрольна сума SHA-256" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_audio_file_3" parent="e_audio_file" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Тривалість, частота, RMS" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="e_transcript_segment" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Репліка транскрипту" vertex="1">
+          <mxGeometry height="106" width="260" x="1260" y="430" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_transcript_segment_0" parent="e_transcript_segment" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID репліки" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_transcript_segment_1" parent="e_transcript_segment" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Мовець та інтервал [ХХ:СС]" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_transcript_segment_2" parent="e_transcript_segment" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Текст та впевненість ASR" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_transcript_segment_3" parent="e_transcript_segment" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Вектор RAG і індекс пошуку" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="e_summary_item" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Елемент підсумку" vertex="1">
+          <mxGeometry height="106" width="260" x="1260" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_summary_item_0" parent="e_summary_item" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID тези підсумку" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_summary_item_1" parent="e_summary_item" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Тип (теза / рішення / питання)" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_summary_item_2" parent="e_summary_item" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Зміст і таймкод [ХХ:СС]" vertex="1">
+          <mxGeometry height="20" width="260" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_summary_item_3" parent="e_summary_item" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Назва мовної моделі" vertex="1">
+          <mxGeometry height="20" width="260" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="e_recording_pause" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Пауза запису (Pause)" vertex="1">
+          <mxGeometry height="66" width="260" x="1080" y="810" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_pause_0" parent="e_recording_pause" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  ID паузи" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_recording_pause_1" parent="e_recording_pause" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Початок та відновлення запису" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="e_system_setting" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EBF0F5;fontColor=#1F2937;strokeColor=#94A3B8;swimlaneFillColor=#FFFFFF;fontSize=12;" value="Системне налаштування" vertex="1">
+          <mxGeometry height="66" width="260" x="1080" y="920" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_system_setting_0" parent="e_system_setting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontStyle=1;fontColor=#111827;" value="PK  Ключ параметра" vertex="1">
+          <mxGeometry height="20" width="260" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ea_system_setting_1" parent="e_system_setting" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;overflow=hidden;rotatable=0;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=11;fontColor=#374151;" value="      Значення (ваги, пороги)" vertex="1">
+          <mxGeometry height="20" width="260" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_01_user_iot_device" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_iot_device" value="володіє (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_02_user_meeting" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.45;exitDx=0;exitDy=0;entryX=0.0;entryY=0.3;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_meeting" value="організує (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_03_user_meeting_participant" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.5;exitY=0.0;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_meeting_participant" value="має доступ">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_04_user_task" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.15;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_task" value="виконує">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_05_user_recording_consent" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.72;exitDx=0;exitDy=0;entryX=0.0;entryY=0.25;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_recording_consent" value="підтверджує">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_06_user_meeting_marker" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.9;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_meeting_marker" value="додає мітки">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_07_user_audit_log" edge="1" parent="1" source="e_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_audit_log" value="ініціює дію">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_08_iot_device_meeting" edge="1" parent="1" source="e_iot_device" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.25;exitDx=0;exitDy=0;entryX=0.0;entryY=0.7;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_meeting" value="записує (0..1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_09_iot_device_recording_consent" edge="1" parent="1" source="e_iot_device" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.7;exitDx=0;exitDy=0;entryX=0.0;entryY=0.65;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_recording_consent" value="вмикає LED">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_10_iot_device_audit_log" edge="1" parent="1" source="e_iot_device" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;startArrow=ERzeroToOne;endArrow=ERzeroToMany;dashed=1;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_audit_log" value="реєструє подію">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_11_meeting_meeting_participant" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.6;exitY=0.0;exitDx=0;exitDy=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_meeting_participant" value="учасники (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_12_meeting_task" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.3;exitY=0.0;exitDx=0;exitDy=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_task" value="породжує (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_13_meeting_recording_consent" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.25;exitY=1.0;exitDx=0;exitDy=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERmandOne;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_recording_consent" value="вимагає (1:1)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_14_meeting_meeting_marker" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=0.65;exitY=1.0;exitDx=0;exitDy=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_meeting_marker" value="містить мітки">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_15_meeting_audio_file" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.2;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_audio_file" value="аудіоблоки (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_16_meeting_transcript_segment" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.45;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_transcript_segment" value="репліки (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_17_meeting_summary_item" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.7;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_summary_item" value="підсумок (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="er_rel_18_meeting_recording_pause" edge="1" parent="1" source="e_meeting" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;jumpStyle=arc;jumpSize=6;html=1;endFill=0;startFill=0;exitX=1.0;exitY=0.9;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;startArrow=ERmandOne;endArrow=ERzeroToMany;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#1F2937;labelBackgroundColor=#FFFFFF;" target="e_recording_pause" value="паузи (1:N)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

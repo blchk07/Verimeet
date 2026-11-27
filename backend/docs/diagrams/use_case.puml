@@ -1,0 +1,49 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Учасник" as Participant
+actor "Організатор" as Organizer
+actor "Адміністратор" as Admin
+actor "IoT-пристрій\n(Raspberry Pi Zero 2 W)" as IoT
+
+Organizer -|> Participant
+Admin -|> Organizer
+
+rectangle "Серверна частина ПС «VeriMeet» (REST API)" {
+  usecase "Реєстрація, вхід (JWT)\nта налаштування локалі (uk/en)" as UC_Auth
+  usecase "Перегляд доступних зустрічей\nі прослуховування аудіо (Range)" as UC_ViewMeeting
+  usecase "Повнотекстовий пошук\nпо транскриптах із [MM:SS]" as UC_Search
+  usecase "Погодження призначеного\nзавдання (Assignee)" as UC_ApproveTask
+
+  usecase "Створення зустрічі та\nкерування учасниками" as UC_ManageMeeting
+  usecase "Реєстрація явної згоди\n(led_on = true)" as UC_Consent
+  usecase "Реєстрація IoT-пристрою\nта отримання токена" as UC_RegisterDevice
+  usecase "Редагування транскрипту,\nпідсумків та створення завдань" as UC_Knowledge
+  usecase "Додавання міток моментів\nта фото маркерної дошки" as UC_Markers
+  usecase "Повне видалення зустрічі\n(GDPR + файли + AuditLog)" as UC_GDPR
+
+  usecase "Передавання телеметрії\n(Heartbeat: MicroSD, LED)" as UC_Heartbeat
+  usecase "Синхронізація сесії запису\nта пауз (ідемпотентно)" as UC_SyncSession
+  usecase "Завантаження аудіоблоків WAV\nіз контрольною сумою SHA-256" as UC_UploadAudio
+}
+
+Participant --> UC_Auth
+Participant --> UC_ViewMeeting
+Participant --> UC_Search
+Participant --> UC_ApproveTask
+
+Organizer --> UC_ManageMeeting
+Organizer --> UC_Consent
+Organizer --> UC_RegisterDevice
+Organizer --> UC_Knowledge
+Organizer --> UC_Markers
+Organizer --> UC_GDPR
+
+IoT --> UC_Heartbeat
+IoT --> UC_SyncSession
+IoT --> UC_UploadAudio
+
+UC_SyncSession ..> UC_Consent : <<include>>
+UC_UploadAudio ..> UC_Consent : <<include>>
+@enduml
