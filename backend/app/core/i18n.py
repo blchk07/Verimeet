@@ -95,6 +95,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "uk": "Завдання не можна позначити виконаним до його погодження виконавцем.",
         "en": "Task cannot be marked as done before assignee approval.",
     },
+    "task_assignee_not_participant": {
+        "uk": "Виконавцем завдання може бути лише власник або учасник цієї зустрічі.",
+        "en": "Task assignee must be the meeting owner or an added meeting participant.",
+    },
     "marker_not_found": {
         "uk": "Мітку або фото дошки не знайдено.",
         "en": "Meeting marker not found.",

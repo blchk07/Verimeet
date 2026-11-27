@@ -24,6 +24,25 @@ def test_task_approval_workflow_and_whiteboard_photo_markers(
     ).json()
     meeting_id = meeting["id"]
 
+    # Non-participant cannot be assigned a task until granted access to the meeting
+    denied_assign = client.post(
+        f"/api/v1/meetings/{meeting_id}/tasks",
+        headers=owner_headers,
+        json={"assignee_id": assignee_user["id"], "title": "Not a participant yet"},
+    )
+    assert denied_assign.status_code == 422
+    assert denied_assign.json()["error_code"] == "task_assignee_not_participant"
+
+    # Add assignee_user to meeting participants as viewer
+    assert (
+        client.post(
+            f"/api/v1/meetings/{meeting_id}/participants",
+            headers=owner_headers,
+            json={"user_id": assignee_user["id"], "access_level": "viewer"},
+        ).status_code
+        == 201
+    )
+
     # Create two tasks with different priority scores
     low = client.post(
         f"/api/v1/meetings/{meeting_id}/tasks",
@@ -93,8 +112,26 @@ def test_task_approval_workflow_and_whiteboard_photo_markers(
     assert completed.status_code == 200
     assert completed.json()["status"] == "done"
 
-    # Reassigning a task resets its status back to pending_approval
+    # Reassigning a task requires meeting access and resets approval status
     other_user, other_token = register_and_login(client, email="qa@nure.ua", role="participant")
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    assert (
+        client.patch(
+            f"/api/v1/tasks/{high_id}",
+            headers=owner_headers,
+            json={"assignee_id": other_user["id"]},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/api/v1/meetings/{meeting_id}/participants",
+            headers=owner_headers,
+            json={"user_id": other_user["id"], "access_level": "viewer"},
+        ).status_code
+        == 201
+    )
+
     reassigned = client.patch(
         f"/api/v1/tasks/{high_id}",
         headers=owner_headers,
@@ -103,9 +140,18 @@ def test_task_approval_workflow_and_whiteboard_photo_markers(
     assert reassigned.status_code == 200
     assert reassigned.json()["status"] == "pending_approval"
     assert reassigned.json()["approved_at"] is None
-    assert len(
-        client.get("/api/v1/tasks/my", headers={"Authorization": f"Bearer {other_token}"}).json()
-    ) == 1
+    assert len(client.get("/api/v1/tasks/my", headers=other_headers).json()) == 1
+
+    # Revoking participant access blocks approval and hides tasks from /tasks/my
+    assert (
+        client.delete(
+            f"/api/v1/meetings/{meeting_id}/participants/{other_user['id']}",
+            headers=owner_headers,
+        ).status_code
+        == 204
+    )
+    assert client.post(f"/api/v1/tasks/{high_id}/approve", headers=other_headers).status_code == 403
+    assert client.get("/api/v1/tasks/my", headers=other_headers).json() == []
 
     # Moment bookmark + whiteboard photo marker
     now = datetime(2026, 11, 26, 12, 10, 0, tzinfo=timezone.utc)

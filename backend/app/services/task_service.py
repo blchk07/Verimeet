@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import distinct, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -13,20 +13,39 @@ from app.core.exceptions import (
 )
 from app.db.base import utcnow
 from app.models.knowledge import Task
+from app.models.meeting import Meeting, MeetingParticipant
 from app.models.system import AuditLog
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskUpdate
 from app.services import meeting_service
 
 
-def _ensure_assignee_exists(db: Session, assignee_id: uuid.UUID | None) -> None:
-    if assignee_id is not None and db.get(User, assignee_id) is None:
+def _ensure_assignee_has_meeting_access(
+    db: Session, meeting_id: uuid.UUID, assignee_id: uuid.UUID | None
+) -> None:
+    if assignee_id is None:
+        return
+    assignee = db.get(User, assignee_id)
+    if assignee is None:
         raise NotFoundError("user_not_found")
+    if assignee.role == "admin":
+        return
+    meeting = db.get(Meeting, meeting_id)
+    if meeting is not None and meeting.owner_id == assignee_id:
+        return
+    participant = db.scalar(
+        select(MeetingParticipant).where(
+            MeetingParticipant.meeting_id == meeting_id,
+            MeetingParticipant.user_id == assignee_id,
+        )
+    )
+    if participant is None:
+        raise UnprocessableError("task_assignee_not_participant")
 
 
 def create_task(db: Session, meeting_id: uuid.UUID, data: TaskCreate) -> Task:
     """Create a pending_approval task linked to a meeting quote and timestamp."""
-    _ensure_assignee_exists(db, data.assignee_id)
+    _ensure_assignee_has_meeting_access(db, meeting_id, data.assignee_id)
     task = Task(
         meeting_id=meeting_id,
         assignee_id=data.assignee_id,
@@ -62,15 +81,23 @@ def list_meeting_tasks(db: Session, meeting_id: uuid.UUID) -> list[Task]:
 
 
 def list_my_tasks(db: Session, user: User) -> list[Task]:
-    """List tasks assigned to the current user ordered by priority and due date."""
+    """List tasks assigned to the current user in meetings they still have access to."""
     stmt = (
         select(Task)
+        .join(Meeting, Meeting.id == Task.meeting_id)
         .where(Task.assignee_id == user.id)
-        .order_by(
-            Task.priority_score.desc().nulls_last(),
-            Task.due_date.asc().nulls_last(),
-            Task.created_at.desc(),
+    )
+    if user.role != "admin":
+        shared_ids = select(distinct(MeetingParticipant.meeting_id)).where(
+            MeetingParticipant.user_id == user.id
         )
+        stmt = stmt.where(
+            or_(Meeting.owner_id == user.id, Meeting.id.in_(shared_ids))
+        )
+    stmt = stmt.order_by(
+        Task.priority_score.desc().nulls_last(),
+        Task.due_date.asc().nulls_last(),
+        Task.created_at.desc(),
     )
     return list(db.scalars(stmt))
 
@@ -83,6 +110,7 @@ def get_task_checked(
     if task is None:
         raise NotFoundError("task_not_found")
     if not require_edit and task.assignee_id == user.id:
+        meeting_service.get_meeting_checked(db, task.meeting_id, user)
         return task
     meeting_service.get_meeting_checked(db, task.meeting_id, user, require_edit=require_edit)
     return task
@@ -93,7 +121,7 @@ def update_task(db: Session, task: Task, data: TaskUpdate) -> Task:
     updates = data.model_dump(exclude_unset=True)
     if "assignee_id" in updates:
         new_assignee = updates["assignee_id"]
-        _ensure_assignee_exists(db, new_assignee)
+        _ensure_assignee_has_meeting_access(db, task.meeting_id, new_assignee)
         if new_assignee != task.assignee_id:
             task.status = "pending_approval"
             task.approved_at = None
@@ -116,8 +144,9 @@ def complete_task(db: Session, task_id: uuid.UUID, user: User) -> Task:
     task = db.get(Task, task_id)
     if task is None:
         raise NotFoundError("task_not_found")
-    if task.assignee_id != user.id:
-        meeting_service.get_meeting_checked(db, task.meeting_id, user, require_edit=True)
+    meeting_service.get_meeting_checked(
+        db, task.meeting_id, user, require_edit=(task.assignee_id != user.id)
+    )
     if task.status == "pending_approval":
         raise UnprocessableError("task_must_be_approved_first")
     if task.status == "done":
@@ -135,12 +164,13 @@ def complete_task(db: Session, task_id: uuid.UUID, user: User) -> Task:
 
 
 def approve_task(db: Session, task_id: uuid.UUID, user: User) -> Task:
-    """Explicitly approve a task; allowed only for the assigned user (MF-5 / CN-5)."""
+    """Explicitly approve a task; allowed only for the assigned meeting participant (MF-5 / CN-5)."""
     task = db.get(Task, task_id)
     if task is None:
         raise NotFoundError("task_not_found")
     if task.assignee_id != user.id:
         raise ForbiddenError("task_approve_assignee_only")
+    meeting_service.get_meeting_checked(db, task.meeting_id, user)
     if task.status != "pending_approval":
         raise ConflictError("task_already_processed")
 
