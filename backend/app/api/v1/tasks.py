@@ -97,6 +97,17 @@ def approve_task(
     return _to_response(approved)
 
 
+@router.post("/tasks/{task_id}/complete", response_model=TaskResponse)
+def complete_task(
+    task_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TaskResponse:
+    """Mark an approved task as completed."""
+    completed = task_service.complete_task(db, task_id, current_user)
+    return _to_response(completed)
+
+
 @router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task(
     task_id: uuid.UUID,

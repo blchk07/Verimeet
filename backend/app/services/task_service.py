@@ -9,6 +9,7 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    UnprocessableError,
 )
 from app.db.base import utcnow
 from app.models.knowledge import Task
@@ -88,14 +89,41 @@ def get_task_checked(
 
 
 def update_task(db: Session, task: Task, data: TaskUpdate) -> Task:
-    """Update task attributes or transition an approved task to done."""
+    """Update editable task attributes; reassigning resets approval status."""
     updates = data.model_dump(exclude_unset=True)
     if "assignee_id" in updates:
-        _ensure_assignee_exists(db, updates["assignee_id"])
+        new_assignee = updates["assignee_id"]
+        _ensure_assignee_exists(db, new_assignee)
+        if new_assignee != task.assignee_id:
+            task.status = "pending_approval"
+            task.approved_at = None
     for field, value in updates.items():
         if field == "title" and isinstance(value, str):
             value = value.strip()
         setattr(task, field, value)
+    try:
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        return task
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise AppError("db_error", status_code=500) from exc
+
+
+def complete_task(db: Session, task_id: uuid.UUID, user: User) -> Task:
+    """Mark an approved task as done (only after assignee approval)."""
+    task = db.get(Task, task_id)
+    if task is None:
+        raise NotFoundError("task_not_found")
+    if task.assignee_id != user.id:
+        meeting_service.get_meeting_checked(db, task.meeting_id, user, require_edit=True)
+    if task.status == "pending_approval":
+        raise UnprocessableError("task_must_be_approved_first")
+    if task.status == "done":
+        raise ConflictError("task_already_processed")
+
+    task.status = "done"
     try:
         db.add(task)
         db.commit()

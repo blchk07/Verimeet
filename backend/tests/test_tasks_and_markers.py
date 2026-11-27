@@ -37,6 +37,7 @@ def test_task_approval_workflow_and_whiteboard_photo_markers(
         },
     )
     assert low.status_code == 201
+    low_id = low.json()["id"]
 
     high = client.post(
         f"/api/v1/meetings/{meeting_id}/tasks",
@@ -78,9 +79,33 @@ def test_task_approval_workflow_and_whiteboard_photo_markers(
     second = client.post(f"/api/v1/tasks/{high_id}/approve", headers=assignee_headers)
     assert second.status_code == 409
 
-    # /tasks/my lists assignee's tasks
+    # Cannot mark pending_approval task as done before approval
+    premature_done = client.post(f"/api/v1/tasks/{low_id}/complete", headers=assignee_headers)
+    assert premature_done.status_code == 422
+    assert premature_done.json()["error_code"] == "task_must_be_approved_first"
+
+    # /tasks/my lists assignee's tasks before reassignment
     my_tasks = client.get("/api/v1/tasks/my", headers=assignee_headers).json()
     assert len(my_tasks) == 2
+
+    # Approved task can be marked done via /complete
+    completed = client.post(f"/api/v1/tasks/{high_id}/complete", headers=assignee_headers)
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "done"
+
+    # Reassigning a task resets its status back to pending_approval
+    other_user, other_token = register_and_login(client, email="qa@nure.ua", role="participant")
+    reassigned = client.patch(
+        f"/api/v1/tasks/{high_id}",
+        headers=owner_headers,
+        json={"assignee_id": other_user["id"]},
+    )
+    assert reassigned.status_code == 200
+    assert reassigned.json()["status"] == "pending_approval"
+    assert reassigned.json()["approved_at"] is None
+    assert len(
+        client.get("/api/v1/tasks/my", headers={"Authorization": f"Bearer {other_token}"}).json()
+    ) == 1
 
     # Moment bookmark + whiteboard photo marker
     now = datetime(2026, 11, 26, 12, 10, 0, tzinfo=timezone.utc)

@@ -98,3 +98,9 @@ def test_device_registration_heartbeat_and_offline_session_idempotency(client: T
     )
     assert finish.status_code == 200, finish.text
     assert finish.json()["pauses_count"] == 1
+
+    # Owner can inspect saved pause intervals for timeline synchronization
+    pauses = client.get(f"/api/v1/meetings/{meeting_id}/pauses", headers=auth_headers)
+    assert pauses.status_code == 200
+    assert len(pauses.json()) == 1
+    assert pauses.json()[0]["duration_sec"] == 120.0

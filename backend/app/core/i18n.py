@@ -91,6 +91,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "uk": "Завдання вже погоджене або виконане.",
         "en": "Task is already approved or completed.",
     },
+    "task_must_be_approved_first": {
+        "uk": "Завдання не можна позначити виконаним до його погодження виконавцем.",
+        "en": "Task cannot be marked as done before assignee approval.",
+    },
     "marker_not_found": {
         "uk": "Мітку або фото дошки не знайдено.",
         "en": "Meeting marker not found.",

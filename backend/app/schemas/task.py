@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -29,7 +28,6 @@ class TaskUpdate(BaseModel):
     assignee_id: uuid.UUID | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
-    status: Literal["pending_approval", "approved", "done"] | None = None
     due_date: datetime | None = None
     semantic_importance: float | None = Field(default=None, ge=0.0, le=1.0)
     has_important_marker: bool | None = None

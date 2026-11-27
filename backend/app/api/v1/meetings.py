@@ -13,6 +13,7 @@ from app.schemas.meeting import (
     MeetingUpdate,
     ParticipantAddRequest,
     ParticipantResponse,
+    PauseResponse,
 )
 from app.services import meeting_service
 
@@ -117,3 +118,24 @@ def remove_participant(
 ) -> None:
     meeting_service.get_meeting_checked(db, meeting_id, current_user, require_owner=True)
     meeting_service.remove_participant(db, meeting_id, user_id)
+
+
+@router.get("/{meeting_id}/pauses", response_model=list[PauseResponse])
+def list_pauses(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[PauseResponse]:
+    """Return pause intervals recorded by the IoT device for timeline offset calculation."""
+    meeting_service.get_meeting_checked(db, meeting_id, current_user)
+    pauses = meeting_service.list_meeting_pauses(db, meeting_id)
+    return [
+        PauseResponse(
+            id=p.id,
+            meeting_id=p.meeting_id,
+            paused_at=p.paused_at,
+            resumed_at=p.resumed_at,
+            duration_sec=(p.resumed_at - p.paused_at).total_seconds(),
+        )
+        for p in pauses
+    ]

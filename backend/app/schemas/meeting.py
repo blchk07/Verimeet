@@ -52,3 +52,13 @@ class ParticipantResponse(BaseModel):
     added_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PauseResponse(BaseModel):
+    id: uuid.UUID
+    meeting_id: uuid.UUID
+    paused_at: datetime
+    resumed_at: datetime
+    duration_sec: float
+
+    model_config = ConfigDict(from_attributes=True)

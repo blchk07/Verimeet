@@ -13,7 +13,7 @@ from app.core.exceptions import (
 )
 from app.models.device import IoTDevice
 from app.models.knowledge import MeetingMarker
-from app.models.meeting import AudioFile, Meeting, MeetingParticipant
+from app.models.meeting import AudioFile, Meeting, MeetingParticipant, RecordingPause
 from app.models.system import AuditLog
 from app.models.user import User
 from app.schemas.meeting import MeetingCreate, MeetingUpdate, ParticipantAddRequest
@@ -248,3 +248,13 @@ def remove_participant(db: Session, meeting_id: uuid.UUID, user_id: uuid.UUID) -
     except SQLAlchemyError as exc:
         db.rollback()
         raise AppError("db_error", status_code=500) from exc
+
+
+def list_meeting_pauses(db: Session, meeting_id: uuid.UUID) -> list[RecordingPause]:
+    """List pause intervals recorded for a meeting ordered chronologically."""
+    stmt = (
+        select(RecordingPause)
+        .where(RecordingPause.meeting_id == meeting_id)
+        .order_by(RecordingPause.paused_at.asc())
+    )
+    return list(db.scalars(stmt))
