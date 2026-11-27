@@ -21,6 +21,14 @@ def test_meeting_access_control_and_gdpr_delete(
     viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
     outsider_headers = {"Authorization": f"Bearer {outsider_token}"}
 
+    # Participant cannot create new meetings (only organizer or admin)
+    denied_create = client.post(
+        "/api/v1/meetings",
+        headers=viewer_headers,
+        json={"title": "Unauthorized Meeting", "language": "uk"},
+    )
+    assert denied_create.status_code == 403
+
     created = client.post(
         "/api/v1/meetings",
         headers=owner_headers,

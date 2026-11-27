@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_device, get_current_user
+from app.api.deps import get_current_device, get_current_user, require_roles
 from app.db.session import get_db
 from app.models.device import IoTDevice
 from app.models.user import User
@@ -28,7 +28,7 @@ device_agent_router = APIRouter(prefix="/device", tags=["iot-device-agent"])
 )
 def register_device(
     payload: IoTDeviceCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("organizer", "admin")),
     db: Session = Depends(get_db),
 ) -> IoTDeviceCreatedResponse:
     """Register a new Raspberry Pi Zero 2 W device and return its one-time token."""

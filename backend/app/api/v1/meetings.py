@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_storage
+from app.api.deps import get_current_user, get_storage, require_roles
 from app.core.storage import LocalFileStorage
 from app.db.session import get_db
 from app.models.user import User
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/meetings", tags=["meetings"])
 @router.post("", response_model=MeetingResponse, status_code=status.HTTP_201_CREATED)
 def create_meeting(
     payload: MeetingCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("organizer", "admin")),
     db: Session = Depends(get_db),
 ) -> MeetingResponse:
     meeting = meeting_service.create_meeting(db, current_user, payload)

@@ -10,6 +10,18 @@ def test_device_registration_heartbeat_and_offline_session_idempotency(client: T
     _, owner_token = register_and_login(client, email="owner@nure.ua")
     _, other_token = register_and_login(client, email="other@nure.ua", role="participant")
 
+    # Participant cannot register an IoT device (organizer/admin only)
+    denied_reg = client.post(
+        "/api/v1/devices",
+        headers={"Authorization": f"Bearer {other_token}"},
+        json={
+            "name": "Unauthorized RPi",
+            "hardware_id": "rpi-z2w-999",
+            "firmware_version": "1.0.0",
+        },
+    )
+    assert denied_reg.status_code == 403
+
     auth_headers = {"Authorization": f"Bearer {owner_token}"}
     reg = client.post(
         "/api/v1/devices",
