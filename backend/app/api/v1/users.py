@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import UserResponse, UserUpdateRequest
@@ -31,9 +31,9 @@ def update_me(
 def list_users(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_roles("organizer", "admin")),
     db: Session = Depends(get_db),
 ) -> list[UserResponse]:
-    """List registered users."""
+    """List registered users (restricted to organizers and administrators)."""
     users = auth_service.list_users(db, limit=limit, offset=offset)
     return [UserResponse.model_validate(u) for u in users]

@@ -194,7 +194,7 @@
           "users"
         ],
         "summary": "List Users",
-        "description": "List registered users.",
+        "description": "List registered users (restricted to organizers and administrators).",
         "operationId": "list_users_api_v1_users_get",
         "security": [
           {
@@ -645,9 +645,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Finish Device Session Api V1 Device Sessions  Meeting Id  Finish Post"
+                  "$ref": "#/components/schemas/DeviceSessionFinishResponse"
                 }
               }
             }
@@ -2919,6 +2917,44 @@
           "ended_at"
         ],
         "title": "DeviceSessionFinishRequest"
+      },
+      "DeviceSessionFinishResponse": {
+        "properties": {
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "pauses_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pauses Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "status",
+          "ended_at",
+          "pauses_count"
+        ],
+        "title": "DeviceSessionFinishResponse"
       },
       "DeviceSessionResponse": {
         "properties": {

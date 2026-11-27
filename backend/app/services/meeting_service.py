@@ -194,6 +194,9 @@ def add_participant(
     db: Session, meeting: Meeting, data: ParticipantAddRequest
 ) -> MeetingParticipant:
     """Grant a user editor or viewer access to a meeting."""
+    if data.user_id == meeting.owner_id:
+        raise ConflictError("owner_already_has_access")
+
     target_user = db.get(User, data.user_id)
     if target_user is None:
         raise NotFoundError("user_not_found")

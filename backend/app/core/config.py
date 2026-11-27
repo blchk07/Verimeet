@@ -23,12 +23,18 @@ class Settings(BaseSettings):
     storage_dir: str = "storage"
     max_audio_bytes: int = 200 * 1024 * 1024
     max_photo_bytes: int = 20 * 1024 * 1024
+    cors_origins: str = "*"
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        return origins or ["*"]
 
     @property
     def storage_path(self) -> Path:

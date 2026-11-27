@@ -47,6 +47,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "uk": "Користувач вже є учасником цієї зустрічі.",
         "en": "User is already a participant of this meeting.",
     },
+    "owner_already_has_access": {
+        "uk": "Власник зустрічі вже має повний доступ і не може бути доданий як учасник.",
+        "en": "Meeting owner already has full access and cannot be added as a participant.",
+    },
     "consent_required": {
         "uk": "Завантаження аудіо заборонено без зафіксованої явної згоди та увімкненого LED-індикатора.",
         "en": "Audio upload is forbidden without recorded explicit consent and active LED indicator.",

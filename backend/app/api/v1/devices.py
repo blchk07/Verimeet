@@ -10,6 +10,7 @@ from app.models.user import User
 from app.schemas.device import (
     DeviceHeartbeatRequest,
     DeviceSessionFinishRequest,
+    DeviceSessionFinishResponse,
     DeviceSessionResponse,
     DeviceSessionStartRequest,
     IoTDeviceCreate,
@@ -111,18 +112,21 @@ def start_device_session(
     )
 
 
-@device_agent_router.post("/sessions/{meeting_id}/finish")
+@device_agent_router.post(
+    "/sessions/{meeting_id}/finish",
+    response_model=DeviceSessionFinishResponse,
+)
 def finish_device_session(
     meeting_id: uuid.UUID,
     payload: DeviceSessionFinishRequest,
     current_device: IoTDevice = Depends(get_current_device),
     db: Session = Depends(get_db),
-) -> dict[str, object]:
+) -> DeviceSessionFinishResponse:
     """Close IoT recording session and persist pause intervals."""
     meeting = device_service.finish_device_session(db, current_device, meeting_id, payload)
-    return {
-        "meeting_id": str(meeting.id),
-        "status": meeting.status,
-        "ended_at": meeting.ended_at,
-        "pauses_count": len(payload.pauses),
-    }
+    return DeviceSessionFinishResponse(
+        meeting_id=meeting.id,
+        status=meeting.status,
+        ended_at=meeting.ended_at,
+        pauses_count=len(payload.pauses),
+    )

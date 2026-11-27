@@ -81,3 +81,10 @@ class DeviceSessionResponse(BaseModel):
     started_at: datetime | None
     ended_at: datetime | None
     created: bool
+
+
+class DeviceSessionFinishResponse(BaseModel):
+    meeting_id: uuid.UUID
+    status: str
+    ended_at: datetime | None
+    pauses_count: int = Field(ge=0)

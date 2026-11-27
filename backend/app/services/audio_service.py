@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import (
     AppError,
+    BadRequestError,
     ConflictError,
     ForbiddenError,
     NotFoundError,
@@ -44,10 +45,22 @@ def upload_audio_file(
     if existing_chunk is not None:
         raise ConflictError("audio_chunk_exists")
 
+    normalized_expected = (
+        expected_sha256.strip().lower()
+        if expected_sha256 and expected_sha256.strip()
+        else None
+    )
+    effective_expected_sha256 = normalized_expected
+    if chunk_index == 0 and consent.first_chunk_sha256 is not None:
+        consent_sha = consent.first_chunk_sha256.strip().lower()
+        if normalized_expected is not None and normalized_expected != consent_sha:
+            raise BadRequestError("checksum_mismatch")
+        effective_expected_sha256 = consent_sha
+
     stored = storage.save_upload(
         f"audio/{meeting.id}",
         upload_file,
-        expected_sha256=expected_sha256,
+        expected_sha256=effective_expected_sha256,
         max_bytes=settings.max_audio_bytes,
     )
 

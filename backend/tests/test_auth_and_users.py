@@ -4,9 +4,14 @@ from tests.conftest import register_and_login
 
 
 def test_health_endpoint(client: TestClient) -> None:
-    response = client.get("/api/v1/health")
+    response = client.get(
+        "/api/v1/health",
+        headers={"Origin": "https://example.com"},
+    )
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": "connected"}
+    assert response.headers.get("access-control-allow-origin") == "*"
+    assert response.headers.get("access-control-allow-credentials") != "true"
 
 
 def test_register_login_and_profile_i18n_update(client: TestClient) -> None:
@@ -38,6 +43,18 @@ def test_register_login_and_profile_i18n_update(client: TestClient) -> None:
     users_list = client.get("/api/v1/users", headers=headers)
     assert users_list.status_code == 200
     assert len(users_list.json()) == 1
+
+    _, participant_token = register_and_login(
+        client,
+        email="member@nure.ua",
+        full_name="Учасник Тест",
+        role="participant",
+    )
+    denied_users = client.get(
+        "/api/v1/users",
+        headers={"Authorization": f"Bearer {participant_token}"},
+    )
+    assert denied_users.status_code == 403
 
 
 def test_bilingual_error_messages_and_duplicate_email(client: TestClient) -> None:

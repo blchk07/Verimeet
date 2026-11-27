@@ -41,6 +41,15 @@ def test_meeting_access_control_and_gdpr_delete(
     assert client.get(f"/api/v1/meetings/{meeting_id}", headers=outsider_headers).status_code == 403
     assert client.get("/api/v1/meetings", headers=outsider_headers).json() == []
 
+    # Owner cannot add themselves as a meeting participant
+    owner_as_part = client.post(
+        f"/api/v1/meetings/{meeting_id}/participants",
+        headers=owner_headers,
+        json={"user_id": owner_user["id"], "access_level": "editor"},
+    )
+    assert owner_as_part.status_code == 409
+    assert owner_as_part.json()["error_code"] == "owner_already_has_access"
+
     # Grant viewer access to viewer_user
     add_part = client.post(
         f"/api/v1/meetings/{meeting_id}/participants",
