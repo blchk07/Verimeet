@@ -9,7 +9,7 @@ from app.core.storage import LocalFileStorage
 from app.db.session import get_db
 from app.models.device import IoTDevice
 from app.models.user import User
-from app.schemas.audio import AudioFileResponse
+from app.schemas.audio import AudioFileResponse, MeetingAudioAnalysisResponse
 from app.services import audio_service, meeting_service
 
 router = APIRouter(prefix="/meetings/{meeting_id}/audio", tags=["audio"])
@@ -76,3 +76,15 @@ def stream_audio(
         media_type=audio.mime_type,
         filename=audio.original_filename,
     )
+
+
+@router.post("/analyze", response_model=MeetingAudioAnalysisResponse)
+def analyze_audio(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: LocalFileStorage = Depends(get_storage),
+) -> MeetingAudioAnalysisResponse:
+    """Analyze uploaded WAV audio chunks using RMS Energy and adaptive VAD (MF-2)."""
+    meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
+    return audio_service.analyze_meeting_audio(db, meeting_id, storage)

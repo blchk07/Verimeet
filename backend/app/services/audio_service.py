@@ -12,9 +12,34 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    UnprocessableError,
 )
+from app.core.i18n import format_timecode
 from app.core.storage import LocalFileStorage
 from app.models.meeting import AudioFile, Meeting, RecordingConsent
+from app.models.system import SystemSetting
+from app.schemas.audio import (
+    AudioChunkVadResponse,
+    MeetingAudioAnalysisResponse,
+    SpeechIntervalOut,
+)
+from app.services.audio_processing import analyze_wav_vad, try_extract_wav_metadata
+
+
+def _load_vad_params(db: Session) -> tuple[float, int]:
+    row = db.get(SystemSetting, "vad_rms_threshold")
+    if row and isinstance(row.value, dict):
+        threshold = float(row.value.get("threshold", 0.02))
+        frame_ms = int(row.value.get("frame_ms", 20))
+        return threshold, frame_ms
+    return 0.02, 20
+
+
+def _load_max_audio_bytes(db: Session) -> int:
+    row = db.get(SystemSetting, "upload_limits")
+    if row and isinstance(row.value, dict) and "max_audio_mb" in row.value:
+        return int(row.value["max_audio_mb"]) * 1024 * 1024
+    return settings.max_audio_bytes
 
 
 def upload_audio_file(
@@ -57,12 +82,29 @@ def upload_audio_file(
             raise BadRequestError("checksum_mismatch")
         effective_expected_sha256 = consent_sha
 
+    max_audio_bytes = _load_max_audio_bytes(db)
     stored = storage.save_upload(
         f"audio/{meeting.id}",
         upload_file,
         expected_sha256=effective_expected_sha256,
-        max_bytes=settings.max_audio_bytes,
+        max_bytes=max_audio_bytes,
     )
+
+    if duration_sec is None or sample_rate_hz is None or avg_rms_energy is None:
+        threshold, frame_ms = _load_vad_params(db)
+        extracted = try_extract_wav_metadata(
+            storage.resolve_path(stored.storage_key),
+            base_threshold=threshold,
+            frame_ms=frame_ms,
+        )
+        if extracted is not None:
+            wav_duration, wav_sr, wav_rms = extracted
+            if duration_sec is None:
+                duration_sec = wav_duration
+            if sample_rate_hz is None:
+                sample_rate_hz = wav_sr
+            if avg_rms_energy is None:
+                avg_rms_energy = wav_rms
 
     audio = AudioFile(
         meeting_id=meeting.id,
@@ -114,3 +156,104 @@ def get_audio_file(db: Session, meeting_id: uuid.UUID, audio_id: uuid.UUID) -> A
     if audio is None:
         raise NotFoundError("not_found")
     return audio
+
+
+def analyze_meeting_audio(
+    db: Session,
+    meeting_id: uuid.UUID,
+    storage: LocalFileStorage,
+) -> MeetingAudioAnalysisResponse:
+    """Run RMS Energy & adaptive VAD analysis across all WAV chunks of a meeting (MF-2)."""
+    files = list_audio_files(db, meeting_id)
+    if not files:
+        raise UnprocessableError("no_audio_uploaded")
+
+    threshold, frame_ms = _load_vad_params(db)
+    chunk_results: list[AudioChunkVadResponse] = []
+    cumulative_offset = 0.0
+    total_duration = 0.0
+    total_active = 0.0
+    weighted_rms = 0.0
+    weighted_snr = 0.0
+
+    for audio in files:
+        path = storage.resolve_path(audio.storage_key)
+        vad = analyze_wav_vad(path, base_threshold=threshold, frame_ms=frame_ms)
+
+        audio.duration_sec = vad.duration_sec
+        audio.sample_rate_hz = vad.sample_rate_hz
+        audio.avg_rms_energy = vad.avg_rms_energy
+        db.add(audio)
+
+        shifted_intervals = [
+            SpeechIntervalOut(
+                start_sec=round(cumulative_offset + item.start_sec, 3),
+                end_sec=round(cumulative_offset + item.end_sec, 3),
+                timecode=format_timecode(cumulative_offset + item.start_sec),
+                avg_rms=item.avg_rms,
+            )
+            for item in vad.speech_intervals
+        ]
+
+        chunk_results.append(
+            AudioChunkVadResponse(
+                audio_id=audio.id,
+                chunk_index=audio.chunk_index,
+                duration_sec=vad.duration_sec,
+                sample_rate_hz=vad.sample_rate_hz,
+                channels=vad.channels,
+                frame_ms=vad.frame_ms,
+                total_frames=vad.total_frames,
+                active_frames=vad.active_frames,
+                avg_rms_energy=vad.avg_rms_energy,
+                peak_rms_energy=vad.peak_rms_energy,
+                noise_floor_rms=vad.noise_floor_rms,
+                adaptive_threshold=vad.adaptive_threshold,
+                active_speech_sec=vad.active_speech_sec,
+                silence_sec=vad.silence_sec,
+                speech_ratio=vad.speech_ratio,
+                snr_db=vad.snr_db,
+                quality_status=vad.quality_status,
+                speech_intervals=shifted_intervals,
+            )
+        )
+
+        cumulative_offset += vad.duration_sec
+        total_duration += vad.duration_sec
+        total_active += vad.active_speech_sec
+        weighted_rms += vad.avg_rms_energy * vad.duration_sec
+        weighted_snr += vad.snr_db * vad.duration_sec
+
+    try:
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise AppError("db_error", status_code=500) from exc
+
+    total_silence = round(max(0.0, total_duration - total_active), 3)
+    speech_ratio = round(total_active / total_duration, 4) if total_duration > 0 else 0.0
+    avg_rms = round(weighted_rms / total_duration, 6) if total_duration > 0 else 0.0
+    avg_snr = round(weighted_snr / total_duration, 2) if total_duration > 0 else 0.0
+
+    statuses = {c.quality_status for c in chunk_results}
+    if statuses == {"silent"}:
+        overall_status = "silent"
+    elif "too_quiet" in statuses:
+        overall_status = "too_quiet"
+    elif "noisy" in statuses:
+        overall_status = "noisy"
+    else:
+        overall_status = "good"
+
+    return MeetingAudioAnalysisResponse(
+        meeting_id=meeting_id,
+        chunks_analyzed=len(chunk_results),
+        total_duration_sec=round(total_duration, 3),
+        active_speech_sec=round(total_active, 3),
+        silence_sec=total_silence,
+        speech_ratio=speech_ratio,
+        avg_rms_energy=avg_rms,
+        avg_snr_db=avg_snr,
+        quality_status=overall_status,
+        chunks=chunk_results,
+    )
