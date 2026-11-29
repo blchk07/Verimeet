@@ -81,6 +81,34 @@ class LocalFileStorage:
             raise NotFoundError("not_found")
         return target
 
+    def save_bytes(self, subdir: str, filename: str, data: bytes) -> StoredFile:
+        """Persist raw bytes safely inside base_dir and return metadata with SHA-256."""
+        safe_name = Path(filename).name
+        if not safe_name or safe_name in (".", ".."):
+            safe_name = f"{uuid.uuid4().hex}.bin"
+        rel_key = f"{subdir.strip('/')}/{safe_name}"
+        target = (self.base_dir / rel_key).resolve()
+        if not target.is_relative_to(self.base_dir):
+            raise BadRequestError("storage_error")
+
+        digest = hashlib.sha256(data).hexdigest()
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        except OSError as exc:
+            target.unlink(missing_ok=True)
+            raise AppError("storage_error", status_code=500) from exc
+
+        return StoredFile(storage_key=rel_key, size_bytes=len(data), sha256=digest)
+
+    def read_bytes(self, storage_key: str) -> bytes:
+        """Read bytes from an existing file inside base_dir."""
+        target = self.resolve_path(storage_key)
+        try:
+            return target.read_bytes()
+        except OSError as exc:
+            raise AppError("storage_error", status_code=500) from exc
+
     def delete_file(self, storage_key: str | None) -> None:
         """Remove file from disk if present; ignore already-removed files."""
         if not storage_key:

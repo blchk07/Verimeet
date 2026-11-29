@@ -1,0 +1,3 @@
+# Optional local ASR dependencies (faster-whisper + ctranslate2).
+# Install with: pip install -r requirements-asr.txt
+faster-whisper>=1.1,<2.0

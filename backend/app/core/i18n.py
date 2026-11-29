@@ -1,6 +1,18 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 SUPPORTED_LOCALES = ("uk", "en")
+
+LOCALE_METADATA: dict[str, dict[str, str]] = {
+    "uk": {"charset": "UTF-8", "direction": "ltr", "language_name": "Українська"},
+    "en": {"charset": "UTF-8", "direction": "ltr", "language_name": "English"},
+}
+
+# Explicit Ukrainian alphabet order so ґ, є, і, ї sort according to Ukrainian orthography
+_UK_ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
+_UK_ORDER: dict[str, int] = {ch: idx for idx, ch in enumerate(_UK_ALPHABET)}
 
 MESSAGES: dict[str, dict[str, str]] = {
     "email_exists": {
@@ -119,6 +131,121 @@ MESSAGES: dict[str, dict[str, str]] = {
         "uk": "Ця сесія зустрічі не належить поточному IoT-пристрою.",
         "en": "Meeting session does not belong to this IoT device.",
     },
+    "admin_cannot_demote_last": {
+        "uk": "Неможливо понизити роль або деактивувати останнього активного адміністратора системи.",
+        "en": "Cannot demote or deactivate the last active system administrator.",
+    },
+    "invalid_setting_value": {
+        "uk": "Некоректне значення системного налаштування.",
+        "en": "Invalid system setting value.",
+    },
+    "setting_not_found": {
+        "uk": "Системне налаштування не знайдено.",
+        "en": "System setting not found.",
+    },
+    "invalid_wav_file": {
+        "uk": "Файл не є коректним PCM WAV-аудіозаписом.",
+        "en": "File is not a valid PCM WAV audio recording.",
+    },
+    "no_audio_uploaded": {
+        "uk": "Для цієї зустрічі ще не завантажено жодного аудіофайлу.",
+        "en": "No audio files have been uploaded for this meeting yet.",
+    },
+    "no_transcript_available": {
+        "uk": "Відсутній транскрипт або джерело для формування підсумку.",
+        "en": "No transcript segments available to process.",
+    },
+    "meeting_start_required": {
+        "uk": "Для автоматичного розрахунку зміщення події необхідно вказати час початку зустрічі (started_at).",
+        "en": "Meeting start time (started_at) is required to auto-calculate marker offset.",
+    },
+    "backup_not_found": {
+        "uk": "Резервну копію не знайдено.",
+        "en": "Backup archive not found.",
+    },
+    "backup_corrupted": {
+        "uk": "Резервна копія пошкоджена або контрольна сума SHA-256 не збігається.",
+        "en": "Backup archive is corrupted or SHA-256 checksum mismatch.",
+    },
+    "import_invalid": {
+        "uk": "Некоректний формат або вміст файлу для імпорту даних.",
+        "en": "Invalid format or payload for data import.",
+    },
+    "cert_not_found": {
+        "uk": "Сертифікат безпеки не знайдено.",
+        "en": "Security certificate not found.",
+    },
+    "cert_already_revoked": {
+        "uk": "Цей сертифікат уже було відкликано.",
+        "en": "This certificate has already been revoked.",
+    },
+    "ca_not_initialized": {
+        "uk": "Кореневий центр сертифікації (Root CA) ще не ініціалізовано.",
+        "en": "Internal Root CA has not been initialized yet.",
+    },
+    "unsupported_export_format": {
+        "uk": "Непідтримуваний формат експорту.",
+        "en": "Unsupported export format.",
+    },
+    "provider_error": {
+        "uk": "Зовнішній або локальний провайдер обробки повернув помилку.",
+        "en": "Processing provider returned an error.",
+    },
+    "rag_no_context": {
+        "uk": "У доступних стенограмах зустрічей не знайдено релевантних фрагментів для відповіді на це запитання.",
+        "en": "No relevant transcript segments were found in accessible meetings to answer this question.",
+    },
+}
+
+EXPORT_LABELS: dict[str, dict[str, str]] = {
+    "uk": {
+        "protocol_title": "Протокол зустрічі",
+        "language": "Мова",
+        "status": "Статус",
+        "started_at": "Початок (локальний час)",
+        "consent": "Згода на запис",
+        "consent_verified": "Підтверджено (LED увімкнено)",
+        "consent_missing": "Відсутня",
+        "summary": "Підсумок зустрічі",
+        "key_point": "Ключові тези",
+        "decision": "Прийняті рішення",
+        "open_question": "Відкриті питання",
+        "tasks": "Завдання",
+        "task_status_pending_approval": "Очікує погодження",
+        "task_status_approved": "Погоджено",
+        "task_status_done": "Виконано",
+        "markers": "Мітки та фото маркерної дошки",
+        "transcript": "Стенограма з таймкодами",
+        "analytics": "Статистична аналітика",
+        "duration": "Тривалість",
+        "active_speech": "Активне мовлення",
+        "wpm": "Темп мовлення (слів/хв)",
+        "mic_range": "Рекомендована дистанція мікрофона",
+    },
+    "en": {
+        "protocol_title": "Meeting Protocol",
+        "language": "Language",
+        "status": "Status",
+        "started_at": "Started (local time)",
+        "consent": "Recording consent",
+        "consent_verified": "Verified (LED active)",
+        "consent_missing": "Missing",
+        "summary": "Meeting Summary",
+        "key_point": "Key Points",
+        "decision": "Decisions",
+        "open_question": "Open Questions",
+        "tasks": "Action Items",
+        "task_status_pending_approval": "Pending approval",
+        "task_status_approved": "Approved",
+        "task_status_done": "Done",
+        "markers": "Important Moments & Whiteboard Photos",
+        "transcript": "Time-Aligned Transcript",
+        "analytics": "Statistical Analytics",
+        "duration": "Duration",
+        "active_speech": "Active speech",
+        "wpm": "Speech pace (words/min)",
+        "mic_range": "Recommended microphone range",
+    },
 }
 
 
@@ -150,3 +277,105 @@ def format_timecode(seconds: float) -> str:
     total = max(0, int(seconds))
     minutes, secs = divmod(total, 60)
     return f"[{minutes:02d}:{secs:02d}]"
+
+
+def format_timecode_range(start_sec: float, end_sec: float) -> str:
+    """Format a time interval as [MM:SS - MM:SS]."""
+    start = format_timecode(start_sec).strip("[]")
+    end = format_timecode(end_sec).strip("[]")
+    return f"[{start} - {end}]"
+
+
+def format_datetime_local(
+    dt_utc: datetime | None, tz_name: str = "Europe/Kyiv", locale: str = "uk"
+) -> str | None:
+    """Convert a UTC datetime into the user's IANA timezone and locale-specific format."""
+    if dt_utc is None:
+        return None
+    if dt_utc.tzinfo is None:
+        dt_utc = dt_utc.replace(tzinfo=timezone.utc)
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo("UTC")
+
+    local_dt = dt_utc.astimezone(tz)
+    offset = local_dt.utcoffset()
+    if offset is None:
+        offset_str = "UTC"
+    else:
+        total_mins = int(offset.total_seconds() // 60)
+        sign = "+" if total_mins >= 0 else "-"
+        hrs, mins = divmod(abs(total_mins), 60)
+        offset_str = f"UTC{sign}{hrs:02d}:{mins:02d}"
+
+    if locale == "en":
+        return f"{local_dt.strftime('%Y-%m-%d %I:%M:%S %p')} ({offset_str})"
+    return f"{local_dt.strftime('%d.%m.%Y %H:%M:%S')} ({offset_str})"
+
+
+def format_distance(meters: float, unit_system: str = "metric", locale: str = "uk") -> str:
+    """Format physical distance according to metric or imperial measurement units."""
+    if unit_system == "imperial":
+        feet = meters * 3.28084
+        return f"{feet:.1f} ft"
+    unit = "м" if locale == "uk" else "m"
+    return f"{meters:.1f} {unit}"
+
+
+def format_distance_range(
+    min_meters: float, max_meters: float, unit_system: str = "metric", locale: str = "uk"
+) -> str:
+    """Format a distance range (e.g. Raspberry Pi Zero 2 W USB mic range 3-4 m) in user units."""
+    if unit_system == "imperial":
+        return f"{min_meters * 3.28084:.1f}-{max_meters * 3.28084:.1f} ft"
+    unit = "м" if locale == "uk" else "m"
+    return f"{min_meters:.1f}-{max_meters:.1f} {unit}"
+
+
+def format_storage_bytes(
+    num_bytes: int, unit_system: str = "metric", locale: str = "uk"
+) -> str:
+    """Format storage size in metric (SI) or binary/imperial units with localized unit labels."""
+    if num_bytes < 0:
+        num_bytes = 0
+    if unit_system == "imperial":
+        # Binary MiB / GiB representation for US/imperial tech conventions
+        if num_bytes >= 1024 ** 3:
+            return f"{num_bytes / (1024 ** 3):.2f} GiB"
+        if num_bytes >= 1024 ** 2:
+            return f"{num_bytes / (1024 ** 2):.2f} MiB"
+        if num_bytes >= 1024:
+            return f"{num_bytes / 1024:.1f} KiB"
+        return f"{num_bytes} B"
+
+    units = ("Б", "КБ", "МБ", "ГБ") if locale == "uk" else ("B", "KB", "MB", "GB")
+    value = float(num_bytes)
+    idx = 0
+    while value >= 1000.0 and idx < len(units) - 1:
+        value /= 1000.0
+        idx += 1
+    if idx == 0:
+        return f"{int(value)} {units[idx]}"
+    return f"{value:.2f} {units[idx]}"
+
+
+def locale_sort_key(value: str | None, locale: str = "uk") -> tuple[tuple[int, int, str], ...]:
+    """Build a collation sort key respecting Ukrainian alphabet order (ґ, є, і, ї) and English."""
+    if not value:
+        return ()
+    text = value.strip().casefold()
+    if locale != "uk":
+        return tuple((0, ord(ch), ch) for ch in text)
+
+    key_parts: list[tuple[int, int, str]] = []
+    for ch in text:
+        if ch in _UK_ORDER:
+            key_parts.append((1, _UK_ORDER[ch], ch))
+        elif "a" <= ch <= "z":
+            key_parts.append((2, ord(ch), ch))
+        elif ch.isdigit():
+            key_parts.append((0, ord(ch), ch))
+        else:
+            key_parts.append((3, ord(ch), ch))
+    return tuple(key_parts)
