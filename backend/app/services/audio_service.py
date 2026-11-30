@@ -17,29 +17,13 @@ from app.core.exceptions import (
 from app.core.i18n import format_timecode
 from app.core.storage import LocalFileStorage
 from app.models.meeting import AudioFile, Meeting, RecordingConsent
-from app.models.system import SystemSetting
 from app.schemas.audio import (
     AudioChunkVadResponse,
     MeetingAudioAnalysisResponse,
     SpeechIntervalOut,
 )
+from app.services import settings_service
 from app.services.audio_processing import analyze_wav_vad, try_extract_wav_metadata
-
-
-def _load_vad_params(db: Session) -> tuple[float, int]:
-    row = db.get(SystemSetting, "vad_rms_threshold")
-    if row and isinstance(row.value, dict):
-        threshold = float(row.value.get("threshold", 0.02))
-        frame_ms = int(row.value.get("frame_ms", 20))
-        return threshold, frame_ms
-    return 0.02, 20
-
-
-def _load_max_audio_bytes(db: Session) -> int:
-    row = db.get(SystemSetting, "upload_limits")
-    if row and isinstance(row.value, dict) and "max_audio_mb" in row.value:
-        return int(row.value["max_audio_mb"]) * 1024 * 1024
-    return settings.max_audio_bytes
 
 
 def upload_audio_file(
@@ -82,7 +66,7 @@ def upload_audio_file(
             raise BadRequestError("checksum_mismatch")
         effective_expected_sha256 = consent_sha
 
-    max_audio_bytes = _load_max_audio_bytes(db)
+    max_audio_bytes, _ = settings_service.get_upload_limits(db)
     stored = storage.save_upload(
         f"audio/{meeting.id}",
         upload_file,
@@ -91,7 +75,7 @@ def upload_audio_file(
     )
 
     if duration_sec is None or sample_rate_hz is None or avg_rms_energy is None:
-        threshold, frame_ms = _load_vad_params(db)
+        threshold, frame_ms = settings_service.get_vad_config(db)
         extracted = try_extract_wav_metadata(
             storage.resolve_path(stored.storage_key),
             base_threshold=threshold,
@@ -168,7 +152,7 @@ def analyze_meeting_audio(
     if not files:
         raise UnprocessableError("no_audio_uploaded")
 
-    threshold, frame_ms = _load_vad_params(db)
+    threshold, frame_ms = settings_service.get_vad_config(db)
     chunk_results: list[AudioChunkVadResponse] = []
     cumulative_offset = 0.0
     total_duration = 0.0

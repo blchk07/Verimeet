@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.models.knowledge import Task
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskResponse, TaskUpdate
-from app.services import meeting_service, task_service
+from app.services import meeting_service, priority_service, task_service
 
 router = APIRouter(tags=["tasks"])
 
@@ -61,6 +61,18 @@ def list_meeting_tasks(
 ) -> list[TaskResponse]:
     meeting_service.get_meeting_checked(db, meeting_id, current_user)
     tasks = task_service.list_meeting_tasks(db, meeting_id)
+    return [_to_response(t_row) for t_row in tasks]
+
+
+@router.post("/meetings/{meeting_id}/tasks/recalculate", response_model=list[TaskResponse])
+def recalculate_meeting_task_priorities(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[TaskResponse]:
+    """Recalculate task priority scores S = w1*C + w2*U + w3*B for a meeting (MF-5)."""
+    meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
+    tasks = priority_service.recalculate_meeting_tasks(db, meeting_id)
     return [_to_response(t_row) for t_row in tasks]
 
 

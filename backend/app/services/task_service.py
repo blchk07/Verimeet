@@ -17,7 +17,7 @@ from app.models.meeting import Meeting, MeetingParticipant
 from app.models.system import AuditLog
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskUpdate
-from app.services import meeting_service
+from app.services import meeting_service, priority_service, settings_service
 
 
 def _ensure_assignee_has_meeting_access(
@@ -44,8 +44,24 @@ def _ensure_assignee_has_meeting_access(
 
 
 def create_task(db: Session, meeting_id: uuid.UUID, data: TaskCreate) -> Task:
-    """Create a pending_approval task linked to a meeting quote and timestamp."""
+    """Create a pending_approval task linked to a meeting quote, timestamp, and priority S."""
     _ensure_assignee_has_meeting_access(db, meeting_id, data.assignee_id)
+    has_marker = data.has_important_marker
+    if not has_marker and data.start_sec is not None:
+        has_marker = priority_service.has_nearby_important_marker(
+            db, meeting_id, data.start_sec, data.end_sec
+        )
+
+    priority_score = data.priority_score
+    if priority_score is None:
+        weights = settings_service.get_priority_weights(db)
+        priority_score = priority_service.calculate_task_priority(
+            semantic_importance=data.semantic_importance,
+            due_date=data.due_date,
+            has_important_marker=has_marker,
+            weights=weights,
+        ).priority_score
+
     task = Task(
         meeting_id=meeting_id,
         assignee_id=data.assignee_id,
@@ -57,8 +73,8 @@ def create_task(db: Session, meeting_id: uuid.UUID, data: TaskCreate) -> Task:
         status="pending_approval",
         due_date=data.due_date,
         semantic_importance=data.semantic_importance,
-        has_important_marker=data.has_important_marker,
-        priority_score=data.priority_score,
+        has_important_marker=has_marker,
+        priority_score=priority_score,
     )
     try:
         db.add(task)
@@ -117,7 +133,7 @@ def get_task_checked(
 
 
 def update_task(db: Session, task: Task, data: TaskUpdate) -> Task:
-    """Update editable task attributes; reassigning resets approval status."""
+    """Update editable task attributes; reassigning resets approval status and recalculates S."""
     updates = data.model_dump(exclude_unset=True)
     if "assignee_id" in updates:
         new_assignee = updates["assignee_id"]
@@ -129,6 +145,18 @@ def update_task(db: Session, task: Task, data: TaskUpdate) -> Task:
         if field == "title" and isinstance(value, str):
             value = value.strip()
         setattr(task, field, value)
+
+    if "priority_score" not in updates and any(
+        key in updates for key in ("due_date", "semantic_importance", "has_important_marker")
+    ):
+        weights = settings_service.get_priority_weights(db)
+        task.priority_score = priority_service.calculate_task_priority(
+            semantic_importance=task.semantic_importance,
+            due_date=task.due_date,
+            has_important_marker=task.has_important_marker,
+            weights=weights,
+        ).priority_score
+
     try:
         db.add(task)
         db.commit()

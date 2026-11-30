@@ -6,21 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.exceptions import AppError, NotFoundError
 from app.core.storage import LocalFileStorage
 from app.models.knowledge import MeetingMarker
 from app.models.meeting import Meeting
-from app.models.system import SystemSetting
 from app.schemas.marker import MarkerCreate
-from app.services import timeline_service
-
-
-def _load_max_photo_bytes(db: Session) -> int:
-    row = db.get(SystemSetting, "upload_limits")
-    if row and isinstance(row.value, dict) and "max_photo_mb" in row.value:
-        return int(row.value["max_photo_mb"]) * 1024 * 1024
-    return settings.max_photo_bytes
+from app.services import settings_service, timeline_service
 
 
 def create_moment_marker(
@@ -67,7 +58,7 @@ def upload_whiteboard_photo(
     resolved_offset = timeline_service.resolve_marker_offset(
         db, meeting, event_time_utc, offset_sec
     )
-    max_photo_bytes = _load_max_photo_bytes(db)
+    _, max_photo_bytes = settings_service.get_upload_limits(db)
     stored = storage.save_upload(
         f"photos/{meeting.id}",
         upload_file,
