@@ -24,6 +24,7 @@ from app.schemas.device import (
     IoTDeviceCreate,
     IoTDeviceUpdate,
 )
+from app.services import timeline_service
 
 
 def register_device(db: Session, owner: User, data: IoTDeviceCreate) -> tuple[IoTDevice, str]:
@@ -224,7 +225,10 @@ def finish_device_session(
         db.add(device)
         db.commit()
         db.refresh(meeting)
-        return meeting
     except SQLAlchemyError as exc:
         db.rollback()
         raise AppError("db_error", status_code=500) from exc
+
+    if data.pauses and meeting.started_at is not None:
+        timeline_service.sync_meeting_markers(db, meeting)
+    return meeting

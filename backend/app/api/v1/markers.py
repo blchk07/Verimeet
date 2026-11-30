@@ -42,8 +42,8 @@ def add_moment_marker(
     db: Session = Depends(get_db),
 ) -> MarkerResponse:
     """Create an important moment bookmark anchored to meeting time offset."""
-    meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
-    marker = marker_service.create_moment_marker(db, meeting_id, current_user.id, payload)
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
+    marker = marker_service.create_moment_marker(db, meeting, current_user.id, payload)
     return _to_response(marker)
 
 
@@ -52,7 +52,7 @@ def upload_whiteboard_photo(
     meeting_id: uuid.UUID,
     file: UploadFile = File(...),
     event_time_utc: datetime = Form(...),
-    offset_sec: float = Form(..., ge=0),
+    offset_sec: float | None = Form(default=None, ge=0),
     label: str | None = Form(default=None, max_length=255),
     x_checksum_sha256: str | None = Header(default=None, alias="X-Checksum-SHA256"),
     current_user: User = Depends(get_current_user),
@@ -60,10 +60,10 @@ def upload_whiteboard_photo(
     storage: LocalFileStorage = Depends(get_storage),
 ) -> MarkerResponse:
     """Upload a whiteboard photo anchored to the corresponding second of the meeting."""
-    meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     marker = marker_service.upload_whiteboard_photo(
         db,
-        meeting_id,
+        meeting,
         current_user.id,
         file,
         storage,

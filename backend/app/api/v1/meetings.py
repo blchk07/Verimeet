@@ -7,6 +7,7 @@ from app.api.deps import get_current_user, get_storage, require_roles
 from app.core.storage import LocalFileStorage
 from app.db.session import get_db
 from app.models.user import User
+from app.schemas.marker import MeetingTimelineResponse
 from app.schemas.meeting import (
     MeetingCreate,
     MeetingResponse,
@@ -15,7 +16,7 @@ from app.schemas.meeting import (
     ParticipantResponse,
     PauseResponse,
 )
-from app.services import meeting_service
+from app.services import meeting_service, timeline_service
 
 router = APIRouter(prefix="/meetings", tags=["meetings"])
 
@@ -139,3 +140,14 @@ def list_pauses(
         )
         for p in pauses
     ]
+
+
+@router.get("/{meeting_id}/timeline", response_model=MeetingTimelineResponse)
+def get_timeline(
+    meeting_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MeetingTimelineResponse:
+    """Return pause-adjusted meeting timeline linking whiteboard photos to transcript segments (MF-7)."""
+    meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user)
+    return timeline_service.build_meeting_timeline(db, meeting)

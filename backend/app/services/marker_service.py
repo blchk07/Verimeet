@@ -10,22 +10,35 @@ from app.core.config import settings
 from app.core.exceptions import AppError, NotFoundError
 from app.core.storage import LocalFileStorage
 from app.models.knowledge import MeetingMarker
+from app.models.meeting import Meeting
+from app.models.system import SystemSetting
 from app.schemas.marker import MarkerCreate
+from app.services import timeline_service
+
+
+def _load_max_photo_bytes(db: Session) -> int:
+    row = db.get(SystemSetting, "upload_limits")
+    if row and isinstance(row.value, dict) and "max_photo_mb" in row.value:
+        return int(row.value["max_photo_mb"]) * 1024 * 1024
+    return settings.max_photo_bytes
 
 
 def create_moment_marker(
     db: Session,
-    meeting_id: uuid.UUID,
+    meeting: Meeting,
     user_id: uuid.UUID,
     data: MarkerCreate,
 ) -> MeetingMarker:
-    """Create a timestamped important moment bookmark during a meeting."""
+    """Create a timestamped important moment bookmark anchored to meeting time offset."""
+    resolved_offset = timeline_service.resolve_marker_offset(
+        db, meeting, data.event_time_utc, data.offset_sec
+    )
     marker = MeetingMarker(
-        meeting_id=meeting_id,
+        meeting_id=meeting.id,
         created_by_id=user_id,
         marker_type="important_moment",
         event_time_utc=data.event_time_utc,
-        offset_sec=data.offset_sec,
+        offset_sec=resolved_offset,
         label=data.label.strip() if data.label else None,
     )
     try:
@@ -40,29 +53,33 @@ def create_moment_marker(
 
 def upload_whiteboard_photo(
     db: Session,
-    meeting_id: uuid.UUID,
+    meeting: Meeting,
     user_id: uuid.UUID,
     upload_file: UploadFile,
     storage: LocalFileStorage,
     *,
     event_time_utc: datetime,
-    offset_sec: float,
+    offset_sec: float | None = None,
     label: str | None = None,
     expected_sha256: str | None = None,
 ) -> MeetingMarker:
     """Persist a whiteboard photo anchored to meeting timeline with SHA-256 verification."""
+    resolved_offset = timeline_service.resolve_marker_offset(
+        db, meeting, event_time_utc, offset_sec
+    )
+    max_photo_bytes = _load_max_photo_bytes(db)
     stored = storage.save_upload(
-        f"photos/{meeting_id}",
+        f"photos/{meeting.id}",
         upload_file,
         expected_sha256=expected_sha256,
-        max_bytes=settings.max_photo_bytes,
+        max_bytes=max_photo_bytes,
     )
     marker = MeetingMarker(
-        meeting_id=meeting_id,
+        meeting_id=meeting.id,
         created_by_id=user_id,
         marker_type="whiteboard_photo",
         event_time_utc=event_time_utc,
-        offset_sec=offset_sec,
+        offset_sec=resolved_offset,
         label=label.strip() if label else None,
         photo_storage_key=stored.storage_key,
         photo_sha256=stored.sha256,
