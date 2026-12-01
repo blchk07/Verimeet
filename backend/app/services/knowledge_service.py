@@ -15,6 +15,7 @@ from app.schemas.knowledge import (
     TranscriptSegmentIn,
     TranscriptSegmentUpdate,
 )
+from app.services import embedding_service
 
 TIME_TOLERANCE_SEC = 1.5
 
@@ -27,8 +28,12 @@ def replace_transcript_segments(
         db.execute(
             delete(TranscriptSegment).where(TranscriptSegment.meeting_id == meeting.id)
         )
+        ordered = sorted(segments, key=lambda s: (s.segment_index, s.start_sec))
+        embedder = embedding_service.get_embedding_provider()
+        vectors = embedder.embed_texts([item.text.strip() for item in ordered])
+
         created: list[TranscriptSegment] = []
-        for item in sorted(segments, key=lambda s: (s.segment_index, s.start_sec)):
+        for item, vec in zip(ordered, vectors):
             seg = TranscriptSegment(
                 meeting_id=meeting.id,
                 segment_index=item.segment_index,
@@ -37,6 +42,7 @@ def replace_transcript_segments(
                 end_sec=item.end_sec,
                 text=item.text.strip(),
                 confidence=item.confidence,
+                embedding=vec,
             )
             db.add(seg)
             created.append(seg)
@@ -87,6 +93,9 @@ def edit_transcript_segment(
         setattr(segment, field, value)
     if updates:
         segment.is_edited = True
+        if "text" in updates:
+            embedder = embedding_service.get_embedding_provider()
+            segment.embedding = embedder.embed_texts([segment.text])[0]
 
     try:
         db.add(segment)

@@ -87,3 +87,50 @@ class SummaryItemResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ReindexResponse(BaseModel):
+    meeting_id: uuid.UUID
+    indexed_segments: int
+    provider: str
+
+
+class SemanticSearchHit(BaseModel):
+    segment_id: uuid.UUID
+    meeting_id: uuid.UUID
+    meeting_title: str
+    speaker_label: str | None
+    start_sec: float
+    end_sec: float
+    timecode: str
+    text: str
+    cosine_similarity: float
+    fts_rank: float
+    combined_score: float
+
+
+class RagAskRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+    meeting_id: uuid.UUID | None = None
+    top_k: int | None = Field(default=None, ge=1, le=20)
+
+
+class RagCitation(BaseModel):
+    segment_id: uuid.UUID
+    meeting_id: uuid.UUID
+    meeting_title: str
+    speaker_label: str | None
+    start_sec: float
+    end_sec: float
+    timecode: str
+    text: str
+    cosine_similarity: float
+
+
+class RagAnswerResponse(BaseModel):
+    question: str
+    answer: str
+    model_name: str
+    grounded: bool
+    retrieval_ms: float
+    citations: list[RagCitation]
