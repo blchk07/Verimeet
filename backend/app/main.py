@@ -10,6 +10,7 @@ from app.api.v1 import (
     health,
     markers,
     meetings,
+    processing,
     summaries,
     tasks,
     transcripts,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     application.include_router(summaries.router, prefix=prefix)
     application.include_router(tasks.router, prefix=prefix)
     application.include_router(markers.router, prefix=prefix)
+    application.include_router(processing.router, prefix=prefix)
 
     return application
 
