@@ -5,7 +5,7 @@ from app.api.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import UserResponse, UserUpdateRequest
-from app.services import auth_service
+from app.services import auth_service, export_import_service
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -25,6 +25,15 @@ def update_me(
     """Update profile name or i18n preferences (locale, timezone, unit_system)."""
     user = auth_service.update_user_profile(db, current_user, payload)
     return UserResponse.model_validate(user)
+
+
+@router.get("/me/export")
+def export_my_gdpr_data(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Export all personal data held for the authenticated user (GDPR data portability)."""
+    return export_import_service.export_user_gdpr_data(db, current_user)
 
 
 @router.get("", response_model=list[UserResponse])

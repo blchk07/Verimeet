@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
@@ -35,13 +36,20 @@ def create_meeting(
 def list_meetings(
     q: str | None = Query(default=None, max_length=100),
     status_filter: str | None = Query(default=None, alias="status"),
+    sort_by: Literal["created_desc", "title_asc", "title_desc"] = Query(default="created_desc"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[MeetingResponse]:
     meetings = meeting_service.list_accessible_meetings(
-        db, current_user, q=q, status_filter=status_filter, limit=limit, offset=offset
+        db,
+        current_user,
+        q=q,
+        status_filter=status_filter,
+        sort_by=sort_by,
+        limit=limit,
+        offset=offset,
     )
     return [MeetingResponse.model_validate(m) for m in meetings]
 

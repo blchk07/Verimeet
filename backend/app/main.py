@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import (
+    analytics,
     audio,
     auth,
     consents,
@@ -67,6 +68,7 @@ def create_app() -> FastAPI:
     application.include_router(tasks.router, prefix=prefix)
     application.include_router(markers.router, prefix=prefix)
     application.include_router(processing.router, prefix=prefix)
+    application.include_router(analytics.router, prefix=prefix)
 
     return application
 

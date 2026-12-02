@@ -11,6 +11,7 @@ from app.core.exceptions import (
     ForbiddenError,
     NotFoundError,
 )
+from app.core.i18n import locale_sort_key
 from app.models.device import IoTDevice
 from app.models.knowledge import MeetingMarker
 from app.models.meeting import AudioFile, Meeting, MeetingParticipant, RecordingPause
@@ -107,6 +108,7 @@ def list_accessible_meetings(
     *,
     q: str | None = None,
     status_filter: str | None = None,
+    sort_by: str = "created_desc",
     limit: int = 50,
     offset: int = 0,
 ) -> list[Meeting]:
@@ -124,6 +126,14 @@ def list_accessible_meetings(
         stmt = stmt.where(Meeting.title.ilike(f"%{q.strip()}%"))
     if status_filter:
         stmt = stmt.where(Meeting.status == status_filter)
+
+    if sort_by in ("title_asc", "title_desc"):
+        rows = list(db.scalars(stmt))
+        rows.sort(
+            key=lambda m: locale_sort_key(m.title, user.locale),
+            reverse=(sort_by == "title_desc"),
+        )
+        return rows[offset : offset + limit]
 
     stmt = stmt.order_by(Meeting.created_at.desc()).limit(limit).offset(offset)
     return list(db.scalars(stmt))
