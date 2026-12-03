@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from pathlib import Path
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,11 +14,13 @@ from app.core.storage import LocalFileStorage
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+from app.models.user import User
+from app.services import settings_service
 
 TABLES_TO_TRUNCATE = (
-    "audit_log, meeting_markers, tasks, summary_items, transcript_segments, "
-    "audio_files, recording_pauses, recording_consents, meeting_participants, "
-    "meetings, iot_devices, users"
+    "audit_log, security_certificates, meeting_markers, tasks, summary_items, "
+    "transcript_segments, audio_files, recording_pauses, recording_consents, "
+    "meeting_participants, meetings, iot_devices, users"
 )
 
 
@@ -39,6 +42,7 @@ def db_session(test_engine) -> Generator[Session, None, None]:
     with test_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE TABLE {TABLES_TO_TRUNCATE} RESTART IDENTITY CASCADE"))
     session = TestingSessionLocal()
+    settings_service.ensure_default_settings(session)
     try:
         yield session
     finally:
@@ -95,3 +99,36 @@ def register_and_login(
     assert login.status_code == 200, login.text
     token = login.json()["access_token"]
     return reg.json(), token
+
+
+def create_admin_and_login(
+    client: TestClient,
+    db_session: Session,
+    *,
+    email: str = "admin@nure.ua",
+    password: str = "AdminPass123!",
+    full_name: str = "Адміністратор Системи",
+    locale: str = "uk",
+) -> tuple[dict, str]:
+    """Register a user, promote to admin in DB, and return fresh admin JWT token."""
+    user_json, _ = register_and_login(
+        client,
+        email=email,
+        password=password,
+        full_name=full_name,
+        role="organizer",
+        locale=locale,
+    )
+    user = db_session.get(User, uuid.UUID(user_json["id"]))
+    assert user is not None
+    user.role = "admin"
+    db_session.add(user)
+    db_session.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        data={"username": email, "password": password},
+    )
+    assert login.status_code == 200, login.text
+    user_json["role"] = "admin"
+    return user_json, login.json()["access_token"]

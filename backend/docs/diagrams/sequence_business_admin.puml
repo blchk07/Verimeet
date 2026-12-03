@@ -1,0 +1,55 @@
+@startuml
+skinparam dpi 200
+skinparam shadowing false
+skinparam roundcorner 8
+
+title UML-діаграма взаємодії серверної частини ПС «VeriMeet»
+
+actor "Адміністратор" as Admin
+actor "Організатор" as Organizer
+actor "IoT-пристрій\n(Raspberry Pi Zero 2 W)" as IoT
+participant "FastAPI\nREST API" as API
+participant "Processing &\nAnalytics Services" as Biz
+participant "RAG &\nLLM Provider" as RAG
+participant "Admin, Backup &\nPKI Services" as AdmSvc
+database "PostgreSQL 16\n+ pgvector" as DB
+
+== Синхронізація IoT-сесії та пакетна обробка ==
+IoT -> API : POST /device/sessions/{id}/finish (pauses[])
+API -> DB : Зберегти RecordingPause
+API -> Biz : sync_meeting_markers() за ф. (2.4)
+Biz -> DB : Оновити offset_sec міток і фото дошки
+API --> IoT : 200 OK (pauses_count)
+
+Organizer -> API : POST /meetings/{id}/process
+API -> Biz : process_meeting()
+Biz -> DB : Перевірити RecordingConsent (led_on=true)
+Biz -> Biz : VAD (RMS, ф. 2.1) + ASR + ембединги (384-dim)
+Biz -> RAG : generate_summary() + extract_tasks()
+Biz -> Biz : Розрахунок пріоритету S за ф. (2.2)
+Biz -> DB : Зберегти сегменти, тези, завдання, AuditLog
+API --> Organizer : 200 OK (status=processed)
+
+== Семантичний пошук і RAG-відповідь ==
+Organizer -> API : POST /rag/ask (question)
+API -> RAG : semantic_search() (cos(q,d) + FTS)
+RAG -> DB : Векторний запит <=> по індексу HNSW
+RAG -> RAG : Генерація відповіді + верифікація [MM:SS]
+API --> Organizer : 200 OK (answer, citations, grounded=true)
+
+== Адміністрування, резервне копіювання та PKI ==
+Admin -> API : PUT /admin/settings/priority_weights
+API -> AdmSvc : update_setting() + recalculate_all_tasks()
+AdmSvc -> DB : Оновити system_settings, tasks, AuditLog
+API --> Admin : 200 OK (recalculated_tasks)
+
+Admin -> API : POST /admin/backups
+API -> AdmSvc : create_backup() -> ZIP + SHA-256 manifest
+AdmSvc -> DB : Зчитати таблиці та записати AuditLog
+API --> Admin : 201 Created (backup_id, snapshot_sha256)
+
+Admin -> API : POST /admin/certificates/device/{device_id}
+API -> AdmSvc : issue_device_certificate() (X.509 mTLS)
+AdmSvc -> DB : Зберегти SecurityCertificate та AuditLog
+API --> Admin : 201 Created (certificate_pem, private_key_pem)
+@enduml

@@ -3,7 +3,7 @@
   "info": {
     "title": "VeriMeet API",
     "description": "REST API серверної частини програмної системи «VeriMeet» для перетворення записів зустрічей на перевірювані знання та завдання.",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -176,6 +176,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/export": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Export My Gdpr Data",
+        "description": "Export all personal data held for the authenticated user (GDPR data portability).",
+        "operationId": "export_my_gdpr_data_api_v1_users_me_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Export My Gdpr Data Api V1 Users Me Export Get"
                 }
               }
             }
@@ -473,6 +502,55 @@
         }
       }
     },
+    "/api/v1/devices/{device_id}/rotate-token": {
+      "post": {
+        "tags": [
+          "iot-devices"
+        ],
+        "summary": "Rotate Device Token",
+        "description": "Issue a new X-Device-Token for a Raspberry Pi Zero 2 W and invalidate the old one.",
+        "operationId": "rotate_device_token_api_v1_devices__device_id__rotate_token_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenRotateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/device/heartbeat": {
       "post": {
         "tags": [
@@ -751,6 +829,21 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "created_desc",
+                "title_asc",
+                "title_desc"
+              ],
+              "type": "string",
+              "default": "created_desc",
+              "title": "Sort By"
             }
           },
           {
@@ -1161,6 +1254,55 @@
         }
       }
     },
+    "/api/v1/meetings/{meeting_id}/timeline": {
+      "get": {
+        "tags": [
+          "meetings"
+        ],
+        "summary": "Get Timeline",
+        "description": "Return pause-adjusted meeting timeline linking whiteboard photos to transcript segments (MF-7).",
+        "operationId": "get_timeline_api_v1_meetings__meeting_id__timeline_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingTimelineResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meetings/{meeting_id}/consent": {
       "post": {
         "tags": [
@@ -1482,6 +1624,55 @@
         }
       }
     },
+    "/api/v1/meetings/{meeting_id}/audio/analyze": {
+      "post": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Analyze Audio",
+        "description": "Analyze uploaded WAV audio chunks using RMS Energy and adaptive VAD (MF-2).",
+        "operationId": "analyze_audio_api_v1_meetings__meeting_id__audio_analyze_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingAudioAnalysisResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/meetings/{meeting_id}/transcript": {
       "post": {
         "tags": [
@@ -1665,6 +1856,55 @@
         }
       }
     },
+    "/api/v1/meetings/{meeting_id}/transcript/reindex": {
+      "post": {
+        "tags": [
+          "transcripts"
+        ],
+        "summary": "Reindex Meeting Embeddings",
+        "description": "Recompute 384-dim semantic embeddings for all transcript segments of a meeting.",
+        "operationId": "reindex_meeting_embeddings_api_v1_meetings__meeting_id__transcript_reindex_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "get": {
         "tags": [
@@ -1729,6 +1969,162 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/search/semantic": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Semantic Search Archive",
+        "description": "Semantic and hybrid pgvector search across accessible transcripts (MF-6).",
+        "operationId": "semantic_search_archive_api_v1_search_semantic_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "meeting_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hybrid",
+                "semantic"
+              ],
+              "type": "string",
+              "default": "hybrid",
+              "title": "Mode"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "min_similarity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "default": 0.05,
+              "title": "Min Similarity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SemanticSearchHit"
+                  },
+                  "title": "Response Semantic Search Archive Api V1 Search Semantic Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rag/ask": {
+      "post": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Ask Rag Question",
+        "description": "Answer a question over meeting archives with verifiable [MM:SS] citations (MF-6).",
+        "operationId": "ask_rag_question_api_v1_rag_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RagAskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RagAnswerResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
       }
     },
     "/api/v1/meetings/{meeting_id}/summary": {
@@ -1952,6 +2348,59 @@
                     "$ref": "#/components/schemas/TaskResponse"
                   },
                   "title": "Response List Meeting Tasks Api V1 Meetings  Meeting Id  Tasks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meeting_id}/tasks/recalculate": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Recalculate Meeting Task Priorities",
+        "description": "Recalculate task priority scores S = w1*C + w2*U + w3*B for a meeting (MF-5).",
+        "operationId": "recalculate_meeting_task_priorities_api_v1_meetings__meeting_id__tasks_recalculate_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskResponse"
+                  },
+                  "title": "Response Recalculate Meeting Task Priorities Api V1 Meetings  Meeting Id  Tasks Recalculate Post"
                 }
               }
             }
@@ -2485,10 +2934,1558 @@
           }
         }
       }
+    },
+    "/api/v1/meetings/{meeting_id}/process": {
+      "post": {
+        "tags": [
+          "processing"
+        ],
+        "summary": "Process Meeting Pipeline",
+        "description": "Run batch meeting processing pipeline: VAD, ASR, embeddings, summary, tasks (MF-2..MF-7).",
+        "operationId": "process_meeting_pipeline_api_v1_meetings__meeting_id__process_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingProcessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingProcessResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meeting_id}/analytics": {
+      "get": {
+        "tags": [
+          "analytics-and-export"
+        ],
+        "summary": "Get Meeting Analytics",
+        "description": "Compute statistical meeting analytics with localized timestamps and units (MF-8).",
+        "operationId": "get_meeting_analytics_api_v1_meetings__meeting_id__analytics_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "tags": [
+          "analytics-and-export"
+        ],
+        "summary": "Get Workspace Analytics",
+        "description": "Return aggregate analytics across all meetings accessible to the current user.",
+        "operationId": "get_workspace_analytics_api_v1_analytics_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAnalyticsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/meetings/{meeting_id}/export": {
+      "get": {
+        "tags": [
+          "analytics-and-export"
+        ],
+        "summary": "Export Meeting Data",
+        "description": "Export meeting transcript, summary, tasks, consent, and analytics in JSON/CSV/Markdown.",
+        "operationId": "export_meeting_data_api_v1_meetings__meeting_id__export_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv",
+                "markdown"
+              ],
+              "type": "string",
+              "default": "json",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin List Users",
+        "description": "List users with role/status filters and Ukrainian/English locale collation.",
+        "operationId": "admin_list_users_api_v1_admin_users_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "admin",
+                    "organizer",
+                    "participant"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "name_asc",
+                "name_desc",
+                "created_desc"
+              ],
+              "type": "string",
+              "default": "name_asc",
+              "title": "Sort By"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserResponse"
+                  },
+                  "title": "Response Admin List Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Create User",
+        "description": "Create a user account with any role including administrator.",
+        "operationId": "admin_create_user_api_v1_admin_users_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}": {
+      "patch": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Update User",
+        "description": "Modify user role or active status with last-admin protection.",
+        "operationId": "admin_update_user_api_v1_admin_users__user_id__patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin List Settings",
+        "description": "List system configuration parameters (weights, VAD threshold, limits, RAG config).",
+        "operationId": "admin_list_settings_api_v1_admin_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SystemSettingResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Admin List Settings Api V1 Admin Settings Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/settings/{key}": {
+      "put": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Update Setting",
+        "description": "Update a system setting; updating priority_weights recalculates task scores.",
+        "operationId": "admin_update_setting_api_v1_admin_settings__key__put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemSettingUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettingUpdateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin List Audit Logs",
+        "description": "Review immutable audit trail entries with localized timestamps.",
+        "operationId": "admin_list_audit_logs_api_v1_admin_audit_logs_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogResponse"
+                  },
+                  "title": "Response Admin List Audit Logs Api V1 Admin Audit Logs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/system/stats": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin System Stats",
+        "description": "Return system statistics, storage metrics, and Raspberry Pi MicroSD warnings.",
+        "operationId": "admin_system_stats_api_v1_admin_system_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/backups": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin List Backups",
+        "description": "List available ZIP backup archives.",
+        "operationId": "admin_list_backups_api_v1_admin_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Admin List Backups Api V1 Admin Backups Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Create Backup",
+        "description": "Create a SHA-256 verified ZIP backup of database tables and system settings.",
+        "operationId": "admin_create_backup_api_v1_admin_backups_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/backups/{backup_id}/download": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Download Backup",
+        "description": "Download a backup ZIP archive.",
+        "operationId": "admin_download_backup_api_v1_admin_backups__backup_id__download_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "backup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Backup Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/backups/{backup_id}/restore": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Restore Backup",
+        "description": "Verify SHA-256 checksum and restore settings or full database snapshot.",
+        "operationId": "admin_restore_backup_api_v1_admin_backups__backup_id__restore_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "backup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Backup Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRestoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRestoreResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/export": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Export Data",
+        "description": "Export system settings or meetings archive in JSON or UTF-8 CSV.",
+        "operationId": "admin_export_data_api_v1_admin_export_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "settings",
+                "meetings",
+                "full"
+              ],
+              "type": "string",
+              "default": "full",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string",
+              "default": "json",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/import": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Import Data",
+        "description": "Import system settings and/or archived meetings from JSON payload.",
+        "operationId": "admin_import_data_api_v1_admin_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/certificates": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin List Certificates",
+        "description": "List X.509 CA, HTTPS server, and IoT mTLS certificates.",
+        "operationId": "admin_list_certificates_api_v1_admin_certificates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CertificateResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Admin List Certificates Api V1 Admin Certificates Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/certificates/ca": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Init Ca",
+        "description": "Initialize internal VeriMeet Root CA or return existing active CA.",
+        "operationId": "admin_init_ca_api_v1_admin_certificates_ca_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaInitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateInitCaResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/certificates/server": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Issue Server Certificate",
+        "description": "Issue a TLS certificate for the VeriMeet HTTPS server.",
+        "operationId": "admin_issue_server_certificate_api_v1_admin_certificates_server_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerCertIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateIssuedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/certificates/device/{device_id}": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Issue Device Certificate",
+        "description": "Issue an mTLS client certificate for a registered Raspberry Pi Zero 2 W.",
+        "operationId": "admin_issue_device_certificate_api_v1_admin_certificates_device__device_id__post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceCertIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateIssuedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/certificates/{cert_id}/pem": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Download Certificate Pem",
+        "description": "Download public X.509 PEM certificate (private keys are never exposed here).",
+        "operationId": "admin_download_certificate_pem_api_v1_admin_certificates__cert_id__pem_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cert Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/certificates/{cert_id}/revoke": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Admin Revoke Certificate",
+        "description": "Revoke an active X.509 certificate and log the event in audit_log.",
+        "operationId": "admin_revoke_certificate_api_v1_admin_certificates__cert_id__revoke_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cert Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdminImportRequest": {
+        "properties": {
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settings"
+          },
+          "meetings": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meetings"
+          }
+        },
+        "type": "object",
+        "title": "AdminImportRequest"
+      },
+      "AdminImportResponse": {
+        "properties": {
+          "settings_updated": {
+            "type": "integer",
+            "title": "Settings Updated"
+          },
+          "meetings_imported": {
+            "type": "integer",
+            "title": "Meetings Imported"
+          },
+          "segments_imported": {
+            "type": "integer",
+            "title": "Segments Imported"
+          },
+          "tasks_imported": {
+            "type": "integer",
+            "title": "Tasks Imported"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings_updated",
+          "meetings_imported",
+          "segments_imported",
+          "tasks_imported"
+        ],
+        "title": "AdminImportResponse"
+      },
+      "AdminUserCreate": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 2,
+            "title": "Full Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "organizer",
+              "participant"
+            ],
+            "title": "Role",
+            "default": "participant"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "uk",
+              "en"
+            ],
+            "title": "Locale",
+            "default": "uk"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Timezone",
+            "default": "Europe/Kyiv"
+          },
+          "unit_system": {
+            "type": "string",
+            "enum": [
+              "metric",
+              "imperial"
+            ],
+            "title": "Unit System",
+            "default": "metric"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "full_name"
+        ],
+        "title": "AdminUserCreate"
+      },
+      "AdminUserUpdate": {
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "organizer",
+                  "participant"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "uk",
+                  "en"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "unit_system": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "metric",
+                  "imperial"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit System"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "AdminUserUpdate"
+      },
+      "AudioChunkVadResponse": {
+        "properties": {
+          "audio_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Audio Id"
+          },
+          "chunk_index": {
+            "type": "integer",
+            "title": "Chunk Index"
+          },
+          "duration_sec": {
+            "type": "number",
+            "title": "Duration Sec"
+          },
+          "sample_rate_hz": {
+            "type": "integer",
+            "title": "Sample Rate Hz"
+          },
+          "channels": {
+            "type": "integer",
+            "title": "Channels"
+          },
+          "frame_ms": {
+            "type": "integer",
+            "title": "Frame Ms"
+          },
+          "total_frames": {
+            "type": "integer",
+            "title": "Total Frames"
+          },
+          "active_frames": {
+            "type": "integer",
+            "title": "Active Frames"
+          },
+          "avg_rms_energy": {
+            "type": "number",
+            "title": "Avg Rms Energy"
+          },
+          "peak_rms_energy": {
+            "type": "number",
+            "title": "Peak Rms Energy"
+          },
+          "noise_floor_rms": {
+            "type": "number",
+            "title": "Noise Floor Rms"
+          },
+          "adaptive_threshold": {
+            "type": "number",
+            "title": "Adaptive Threshold"
+          },
+          "active_speech_sec": {
+            "type": "number",
+            "title": "Active Speech Sec"
+          },
+          "silence_sec": {
+            "type": "number",
+            "title": "Silence Sec"
+          },
+          "speech_ratio": {
+            "type": "number",
+            "title": "Speech Ratio"
+          },
+          "snr_db": {
+            "type": "number",
+            "title": "Snr Db"
+          },
+          "quality_status": {
+            "type": "string",
+            "title": "Quality Status"
+          },
+          "speech_intervals": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechIntervalOut"
+            },
+            "type": "array",
+            "title": "Speech Intervals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio_id",
+          "chunk_index",
+          "duration_sec",
+          "sample_rate_hz",
+          "channels",
+          "frame_ms",
+          "total_frames",
+          "active_frames",
+          "avg_rms_energy",
+          "peak_rms_energy",
+          "noise_floor_rms",
+          "adaptive_threshold",
+          "active_speech_sec",
+          "silence_sec",
+          "speech_ratio",
+          "snr_db",
+          "quality_status",
+          "speech_intervals"
+        ],
+        "title": "AudioChunkVadResponse"
+      },
       "AudioFileResponse": {
         "properties": {
           "id": {
@@ -2575,6 +4572,204 @@
           "uploaded_at"
         ],
         "title": "AudioFileResponse"
+      },
+      "AuditLogResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_at_local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At Local"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "device_id",
+          "action",
+          "entity_type",
+          "entity_id",
+          "details",
+          "created_at",
+          "created_at_local"
+        ],
+        "title": "AuditLogResponse"
+      },
+      "BackupInfo": {
+        "properties": {
+          "backup_id": {
+            "type": "string",
+            "title": "Backup Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "size_formatted": {
+            "type": "string",
+            "title": "Size Formatted"
+          },
+          "snapshot_sha256": {
+            "type": "string",
+            "title": "Snapshot Sha256"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "title": "Created At Utc"
+          },
+          "created_at_local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At Local"
+          },
+          "row_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Row Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "backup_id",
+          "filename",
+          "size_bytes",
+          "size_formatted",
+          "snapshot_sha256",
+          "created_at_utc",
+          "created_at_local",
+          "row_counts"
+        ],
+        "title": "BackupInfo"
+      },
+      "BackupRestoreRequest": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "settings",
+              "full"
+            ],
+            "title": "Scope",
+            "default": "settings"
+          }
+        },
+        "type": "object",
+        "title": "BackupRestoreRequest"
+      },
+      "BackupRestoreResponse": {
+        "properties": {
+          "backup_id": {
+            "type": "string",
+            "title": "Backup Id"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "restored_tables": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Restored Tables"
+          },
+          "recalculated_tasks": {
+            "type": "integer",
+            "title": "Recalculated Tasks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "backup_id",
+          "scope",
+          "restored_tables",
+          "recalculated_tasks"
+        ],
+        "title": "BackupRestoreResponse"
       },
       "Body_login_api_v1_auth_login_post": {
         "properties": {
@@ -2704,8 +4899,15 @@
             "title": "Event Time Utc"
           },
           "offset_sec": {
-            "type": "number",
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Offset Sec"
           },
           "label": {
@@ -2724,10 +4926,185 @@
         "type": "object",
         "required": [
           "file",
-          "event_time_utc",
-          "offset_sec"
+          "event_time_utc"
         ],
         "title": "Body_upload_whiteboard_photo_api_v1_meetings__meeting_id__markers_photo_post"
+      },
+      "CaInitRequest": {
+        "properties": {
+          "common_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Common Name",
+            "default": "VeriMeet Root CA"
+          },
+          "valid_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 30.0,
+            "title": "Valid Days",
+            "default": 1825
+          }
+        },
+        "type": "object",
+        "title": "CaInitRequest"
+      },
+      "CertificateInitCaResponse": {
+        "properties": {
+          "certificate": {
+            "$ref": "#/components/schemas/CertificateResponse"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "certificate",
+          "created"
+        ],
+        "title": "CertificateInitCaResponse"
+      },
+      "CertificateIssuedResponse": {
+        "properties": {
+          "certificate": {
+            "$ref": "#/components/schemas/CertificateResponse"
+          },
+          "certificate_pem": {
+            "type": "string",
+            "title": "Certificate Pem"
+          },
+          "private_key_pem": {
+            "type": "string",
+            "title": "Private Key Pem"
+          },
+          "ca_certificate_pem": {
+            "type": "string",
+            "title": "Ca Certificate Pem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "certificate",
+          "certificate_pem",
+          "private_key_pem",
+          "ca_certificate_pem"
+        ],
+        "title": "CertificateIssuedResponse"
+      },
+      "CertificateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "cert_type": {
+            "type": "string",
+            "title": "Cert Type"
+          },
+          "common_name": {
+            "type": "string",
+            "title": "Common Name"
+          },
+          "serial_number": {
+            "type": "string",
+            "title": "Serial Number"
+          },
+          "fingerprint_sha256": {
+            "type": "string",
+            "title": "Fingerprint Sha256"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Issued At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revocation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revocation Reason"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "days_remaining": {
+            "type": "integer",
+            "title": "Days Remaining"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device_id",
+          "cert_type",
+          "common_name",
+          "serial_number",
+          "fingerprint_sha256",
+          "issued_at",
+          "expires_at",
+          "revoked_at",
+          "revocation_reason",
+          "status",
+          "days_remaining"
+        ],
+        "title": "CertificateResponse"
+      },
+      "CertificateRevokeRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "CertificateRevokeRequest"
       },
       "ConsentCreateRequest": {
         "properties": {
@@ -2865,6 +5242,19 @@
           "consented_at"
         ],
         "title": "ConsentResponse"
+      },
+      "DeviceCertIssueRequest": {
+        "properties": {
+          "valid_days": {
+            "type": "integer",
+            "maximum": 1825.0,
+            "minimum": 7.0,
+            "title": "Valid Days",
+            "default": 365
+          }
+        },
+        "type": "object",
+        "title": "DeviceCertIssueRequest"
       },
       "DeviceHeartbeatRequest": {
         "properties": {
@@ -3111,6 +5501,30 @@
         ],
         "title": "DeviceSessionStartRequest"
       },
+      "DeviceTokenRotateResponse": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Device Id"
+          },
+          "hardware_id": {
+            "type": "string",
+            "title": "Hardware Id"
+          },
+          "device_token": {
+            "type": "string",
+            "title": "Device Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "hardware_id",
+          "device_token"
+        ],
+        "title": "DeviceTokenRotateResponse"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3352,6 +5766,102 @@
         "type": "object",
         "title": "IoTDeviceUpdate"
       },
+      "LocalizedAnalyticsInfo": {
+        "properties": {
+          "locale": {
+            "type": "string",
+            "title": "Locale"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "unit_system": {
+            "type": "string",
+            "title": "Unit System"
+          },
+          "charset": {
+            "type": "string",
+            "title": "Charset"
+          },
+          "text_direction": {
+            "type": "string",
+            "title": "Text Direction"
+          },
+          "started_at_local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At Local"
+          },
+          "ended_at_local": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At Local"
+          },
+          "recommended_mic_range": {
+            "type": "string",
+            "title": "Recommended Mic Range"
+          },
+          "total_audio_size_formatted": {
+            "type": "string",
+            "title": "Total Audio Size Formatted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "locale",
+          "timezone",
+          "unit_system",
+          "charset",
+          "text_direction",
+          "started_at_local",
+          "ended_at_local",
+          "recommended_mic_range",
+          "total_audio_size_formatted"
+        ],
+        "title": "LocalizedAnalyticsInfo"
+      },
+      "LowStorageDeviceInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hardware_id": {
+            "type": "string",
+            "title": "Hardware Id"
+          },
+          "storage_free_mb": {
+            "type": "integer",
+            "title": "Storage Free Mb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hardware_id",
+          "storage_free_mb"
+        ],
+        "title": "LowStorageDeviceInfo"
+      },
       "MarkerCreate": {
         "properties": {
           "event_time_utc": {
@@ -3360,8 +5870,15 @@
             "title": "Event Time Utc"
           },
           "offset_sec": {
-            "type": "number",
-            "minimum": 0.0,
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Offset Sec"
           },
           "label": {
@@ -3379,8 +5896,7 @@
         },
         "type": "object",
         "required": [
-          "event_time_utc",
-          "offset_sec"
+          "event_time_utc"
         ],
         "title": "MarkerCreate"
       },
@@ -3473,6 +5989,223 @@
         ],
         "title": "MarkerResponse"
       },
+      "MeetingAnalyticsResponse": {
+        "properties": {
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "total_duration_sec": {
+            "type": "number",
+            "title": "Total Duration Sec"
+          },
+          "active_speech_sec": {
+            "type": "number",
+            "title": "Active Speech Sec"
+          },
+          "speech_ratio": {
+            "type": "number",
+            "title": "Speech Ratio"
+          },
+          "total_words": {
+            "type": "integer",
+            "title": "Total Words"
+          },
+          "words_per_minute": {
+            "type": "number",
+            "title": "Words Per Minute"
+          },
+          "decisions_count": {
+            "type": "integer",
+            "title": "Decisions Count"
+          },
+          "key_points_count": {
+            "type": "integer",
+            "title": "Key Points Count"
+          },
+          "open_questions_count": {
+            "type": "integer",
+            "title": "Open Questions Count"
+          },
+          "decisions_per_hour": {
+            "type": "number",
+            "title": "Decisions Per Hour"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "tasks_pending": {
+            "type": "integer",
+            "title": "Tasks Pending"
+          },
+          "tasks_approved": {
+            "type": "integer",
+            "title": "Tasks Approved"
+          },
+          "tasks_done": {
+            "type": "integer",
+            "title": "Tasks Done"
+          },
+          "approved_tasks_per_hour": {
+            "type": "number",
+            "title": "Approved Tasks Per Hour"
+          },
+          "task_approval_rate": {
+            "type": "number",
+            "title": "Task Approval Rate"
+          },
+          "avg_asr_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Asr Confidence"
+          },
+          "avg_rms_energy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rms Energy"
+          },
+          "pauses_count": {
+            "type": "integer",
+            "title": "Pauses Count"
+          },
+          "total_pause_sec": {
+            "type": "number",
+            "title": "Total Pause Sec"
+          },
+          "important_moments_count": {
+            "type": "integer",
+            "title": "Important Moments Count"
+          },
+          "whiteboard_photos_count": {
+            "type": "integer",
+            "title": "Whiteboard Photos Count"
+          },
+          "speaker_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerStats"
+            },
+            "type": "array",
+            "title": "Speaker Breakdown"
+          },
+          "localized": {
+            "$ref": "#/components/schemas/LocalizedAnalyticsInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "title",
+          "status",
+          "total_duration_sec",
+          "active_speech_sec",
+          "speech_ratio",
+          "total_words",
+          "words_per_minute",
+          "decisions_count",
+          "key_points_count",
+          "open_questions_count",
+          "decisions_per_hour",
+          "tasks_total",
+          "tasks_pending",
+          "tasks_approved",
+          "tasks_done",
+          "approved_tasks_per_hour",
+          "task_approval_rate",
+          "avg_asr_confidence",
+          "avg_rms_energy",
+          "pauses_count",
+          "total_pause_sec",
+          "important_moments_count",
+          "whiteboard_photos_count",
+          "speaker_breakdown",
+          "localized"
+        ],
+        "title": "MeetingAnalyticsResponse"
+      },
+      "MeetingAudioAnalysisResponse": {
+        "properties": {
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "chunks_analyzed": {
+            "type": "integer",
+            "title": "Chunks Analyzed"
+          },
+          "total_duration_sec": {
+            "type": "number",
+            "title": "Total Duration Sec"
+          },
+          "active_speech_sec": {
+            "type": "number",
+            "title": "Active Speech Sec"
+          },
+          "silence_sec": {
+            "type": "number",
+            "title": "Silence Sec"
+          },
+          "speech_ratio": {
+            "type": "number",
+            "title": "Speech Ratio"
+          },
+          "avg_rms_energy": {
+            "type": "number",
+            "title": "Avg Rms Energy"
+          },
+          "avg_snr_db": {
+            "type": "number",
+            "title": "Avg Snr Db"
+          },
+          "quality_status": {
+            "type": "string",
+            "title": "Quality Status"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/AudioChunkVadResponse"
+            },
+            "type": "array",
+            "title": "Chunks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "chunks_analyzed",
+          "total_duration_sec",
+          "active_speech_sec",
+          "silence_sec",
+          "speech_ratio",
+          "avg_rms_energy",
+          "avg_snr_db",
+          "quality_status",
+          "chunks"
+        ],
+        "title": "MeetingAudioAnalysisResponse"
+      },
       "MeetingCreate": {
         "properties": {
           "title": {
@@ -3531,6 +6264,105 @@
           "title"
         ],
         "title": "MeetingCreate"
+      },
+      "MeetingProcessRequest": {
+        "properties": {
+          "run_asr": {
+            "type": "boolean",
+            "title": "Run Asr",
+            "default": true
+          },
+          "overwrite_transcript": {
+            "type": "boolean",
+            "title": "Overwrite Transcript",
+            "default": false
+          },
+          "generate_summary": {
+            "type": "boolean",
+            "title": "Generate Summary",
+            "default": true
+          },
+          "extract_tasks": {
+            "type": "boolean",
+            "title": "Extract Tasks",
+            "default": true
+          },
+          "reindex_embeddings": {
+            "type": "boolean",
+            "title": "Reindex Embeddings",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "MeetingProcessRequest"
+      },
+      "MeetingProcessResponse": {
+        "properties": {
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "asr_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asr Provider"
+          },
+          "llm_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Model"
+          },
+          "vad_chunks_analyzed": {
+            "type": "integer",
+            "title": "Vad Chunks Analyzed"
+          },
+          "transcript_segments_count": {
+            "type": "integer",
+            "title": "Transcript Segments Count"
+          },
+          "summary_items_created": {
+            "type": "integer",
+            "title": "Summary Items Created"
+          },
+          "tasks_created": {
+            "type": "integer",
+            "title": "Tasks Created"
+          },
+          "markers_synced": {
+            "type": "integer",
+            "title": "Markers Synced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "status",
+          "asr_provider",
+          "llm_model",
+          "vad_chunks_analyzed",
+          "transcript_segments_count",
+          "summary_items_created",
+          "tasks_created",
+          "markers_synced"
+        ],
+        "title": "MeetingProcessResponse"
       },
       "MeetingResponse": {
         "properties": {
@@ -3641,6 +6473,75 @@
           "updated_at"
         ],
         "title": "MeetingResponse"
+      },
+      "MeetingTimelineResponse": {
+        "properties": {
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "total_pause_sec": {
+            "type": "number",
+            "title": "Total Pause Sec"
+          },
+          "pauses": {
+            "items": {
+              "$ref": "#/components/schemas/TimelinePauseEntry"
+            },
+            "type": "array",
+            "title": "Pauses"
+          },
+          "markers": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineMarkerEntry"
+            },
+            "type": "array",
+            "title": "Markers"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineSegmentEntry"
+            },
+            "type": "array",
+            "title": "Segments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "started_at",
+          "ended_at",
+          "total_pause_sec",
+          "pauses",
+          "markers",
+          "segments"
+        ],
+        "title": "MeetingTimelineResponse"
       },
       "MeetingUpdate": {
         "properties": {
@@ -3847,6 +6748,354 @@
         ],
         "title": "PauseResponse"
       },
+      "RagAnswerResponse": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "grounded": {
+            "type": "boolean",
+            "title": "Grounded"
+          },
+          "retrieval_ms": {
+            "type": "number",
+            "title": "Retrieval Ms"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/RagCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "answer",
+          "model_name",
+          "grounded",
+          "retrieval_ms",
+          "citations"
+        ],
+        "title": "RagAnswerResponse"
+      },
+      "RagAskRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 2,
+            "title": "Question"
+          },
+          "meeting_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meeting Id"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top K"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "RagAskRequest"
+      },
+      "RagCitation": {
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Segment Id"
+          },
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "meeting_title": {
+            "type": "string",
+            "title": "Meeting Title"
+          },
+          "speaker_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker Label"
+          },
+          "start_sec": {
+            "type": "number",
+            "title": "Start Sec"
+          },
+          "end_sec": {
+            "type": "number",
+            "title": "End Sec"
+          },
+          "timecode": {
+            "type": "string",
+            "title": "Timecode"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "cosine_similarity": {
+            "type": "number",
+            "title": "Cosine Similarity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_id",
+          "meeting_id",
+          "meeting_title",
+          "speaker_label",
+          "start_sec",
+          "end_sec",
+          "timecode",
+          "text",
+          "cosine_similarity"
+        ],
+        "title": "RagCitation"
+      },
+      "ReindexResponse": {
+        "properties": {
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "indexed_segments": {
+            "type": "integer",
+            "title": "Indexed Segments"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meeting_id",
+          "indexed_segments",
+          "provider"
+        ],
+        "title": "ReindexResponse"
+      },
+      "SemanticSearchHit": {
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Segment Id"
+          },
+          "meeting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Meeting Id"
+          },
+          "meeting_title": {
+            "type": "string",
+            "title": "Meeting Title"
+          },
+          "speaker_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker Label"
+          },
+          "start_sec": {
+            "type": "number",
+            "title": "Start Sec"
+          },
+          "end_sec": {
+            "type": "number",
+            "title": "End Sec"
+          },
+          "timecode": {
+            "type": "string",
+            "title": "Timecode"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "cosine_similarity": {
+            "type": "number",
+            "title": "Cosine Similarity"
+          },
+          "fts_rank": {
+            "type": "number",
+            "title": "Fts Rank"
+          },
+          "combined_score": {
+            "type": "number",
+            "title": "Combined Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_id",
+          "meeting_id",
+          "meeting_title",
+          "speaker_label",
+          "start_sec",
+          "end_sec",
+          "timecode",
+          "text",
+          "cosine_similarity",
+          "fts_rank",
+          "combined_score"
+        ],
+        "title": "SemanticSearchHit"
+      },
+      "ServerCertIssueRequest": {
+        "properties": {
+          "common_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Common Name",
+            "default": "localhost"
+          },
+          "san_dns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "San Dns"
+          },
+          "san_ips": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "San Ips"
+          },
+          "valid_days": {
+            "type": "integer",
+            "maximum": 1825.0,
+            "minimum": 7.0,
+            "title": "Valid Days",
+            "default": 365
+          }
+        },
+        "type": "object",
+        "title": "ServerCertIssueRequest"
+      },
+      "SpeakerStats": {
+        "properties": {
+          "speaker_label": {
+            "type": "string",
+            "title": "Speaker Label"
+          },
+          "segments_count": {
+            "type": "integer",
+            "title": "Segments Count"
+          },
+          "words_count": {
+            "type": "integer",
+            "title": "Words Count"
+          },
+          "speech_sec": {
+            "type": "number",
+            "title": "Speech Sec"
+          },
+          "share_pct": {
+            "type": "number",
+            "title": "Share Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "speaker_label",
+          "segments_count",
+          "words_count",
+          "speech_sec",
+          "share_pct"
+        ],
+        "title": "SpeakerStats"
+      },
+      "SpeechIntervalOut": {
+        "properties": {
+          "start_sec": {
+            "type": "number",
+            "title": "Start Sec"
+          },
+          "end_sec": {
+            "type": "number",
+            "title": "End Sec"
+          },
+          "timecode": {
+            "type": "string",
+            "title": "Timecode"
+          },
+          "avg_rms": {
+            "type": "number",
+            "title": "Avg Rms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_sec",
+          "end_sec",
+          "timecode",
+          "avg_rms"
+        ],
+        "title": "SpeechIntervalOut"
+      },
       "SummaryBatchRequest": {
         "properties": {
           "items": {
@@ -3974,6 +7223,188 @@
           "created_at"
         ],
         "title": "SummaryItemResponse"
+      },
+      "SystemSettingResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Value"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value",
+          "description",
+          "updated_at"
+        ],
+        "title": "SystemSettingResponse"
+      },
+      "SystemSettingUpdateRequest": {
+        "properties": {
+          "value": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Value"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "SystemSettingUpdateRequest"
+      },
+      "SystemSettingUpdateResponse": {
+        "properties": {
+          "setting": {
+            "$ref": "#/components/schemas/SystemSettingResponse"
+          },
+          "recalculated_tasks": {
+            "type": "integer",
+            "title": "Recalculated Tasks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "setting",
+          "recalculated_tasks"
+        ],
+        "title": "SystemSettingUpdateResponse"
+      },
+      "SystemStatsResponse": {
+        "properties": {
+          "users_total": {
+            "type": "integer",
+            "title": "Users Total"
+          },
+          "users_active": {
+            "type": "integer",
+            "title": "Users Active"
+          },
+          "admins_count": {
+            "type": "integer",
+            "title": "Admins Count"
+          },
+          "devices_total": {
+            "type": "integer",
+            "title": "Devices Total"
+          },
+          "devices_active": {
+            "type": "integer",
+            "title": "Devices Active"
+          },
+          "devices_recording": {
+            "type": "integer",
+            "title": "Devices Recording"
+          },
+          "low_storage_devices": {
+            "items": {
+              "$ref": "#/components/schemas/LowStorageDeviceInfo"
+            },
+            "type": "array",
+            "title": "Low Storage Devices"
+          },
+          "meetings_total": {
+            "type": "integer",
+            "title": "Meetings Total"
+          },
+          "meetings_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Meetings By Status"
+          },
+          "transcript_segments_total": {
+            "type": "integer",
+            "title": "Transcript Segments Total"
+          },
+          "transcript_segments_indexed": {
+            "type": "integer",
+            "title": "Transcript Segments Indexed"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "tasks_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Tasks By Status"
+          },
+          "certificates_active": {
+            "type": "integer",
+            "title": "Certificates Active"
+          },
+          "certificates_revoked": {
+            "type": "integer",
+            "title": "Certificates Revoked"
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "title": "Storage Bytes"
+          },
+          "storage_formatted": {
+            "type": "string",
+            "title": "Storage Formatted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "users_total",
+          "users_active",
+          "admins_count",
+          "devices_total",
+          "devices_active",
+          "devices_recording",
+          "low_storage_devices",
+          "meetings_total",
+          "meetings_by_status",
+          "transcript_segments_total",
+          "transcript_segments_indexed",
+          "tasks_total",
+          "tasks_by_status",
+          "certificates_active",
+          "certificates_revoked",
+          "storage_bytes",
+          "storage_formatted"
+        ],
+        "title": "SystemStatsResponse"
       },
       "TaskCreate": {
         "properties": {
@@ -4351,6 +7782,201 @@
         },
         "type": "object",
         "title": "TaskUpdate"
+      },
+      "TimelineMarkerEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "marker_type": {
+            "type": "string",
+            "title": "Marker Type"
+          },
+          "event_time_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Event Time Utc"
+          },
+          "offset_sec": {
+            "type": "number",
+            "title": "Offset Sec"
+          },
+          "timecode": {
+            "type": "string",
+            "title": "Timecode"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "has_photo": {
+            "type": "boolean",
+            "title": "Has Photo"
+          },
+          "photo_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Sha256"
+          },
+          "matched_segment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Segment Id"
+          },
+          "matched_segment_timecode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Segment Timecode"
+          },
+          "matched_speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Speaker"
+          },
+          "matched_segment_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Segment Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "marker_type",
+          "event_time_utc",
+          "offset_sec",
+          "timecode",
+          "label",
+          "has_photo",
+          "photo_sha256",
+          "matched_segment_id",
+          "matched_segment_timecode",
+          "matched_speaker",
+          "matched_segment_text"
+        ],
+        "title": "TimelineMarkerEntry"
+      },
+      "TimelinePauseEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "paused_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Paused At"
+          },
+          "resumed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resumed At"
+          },
+          "duration_sec": {
+            "type": "number",
+            "title": "Duration Sec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "paused_at",
+          "resumed_at",
+          "duration_sec"
+        ],
+        "title": "TimelinePauseEntry"
+      },
+      "TimelineSegmentEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "segment_index": {
+            "type": "integer",
+            "title": "Segment Index"
+          },
+          "speaker_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker Label"
+          },
+          "start_sec": {
+            "type": "number",
+            "title": "Start Sec"
+          },
+          "end_sec": {
+            "type": "number",
+            "title": "End Sec"
+          },
+          "timecode": {
+            "type": "string",
+            "title": "Timecode"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "segment_index",
+          "speaker_label",
+          "start_sec",
+          "end_sec",
+          "timecode",
+          "text"
+        ],
+        "title": "TimelineSegmentEntry"
       },
       "TokenResponse": {
         "properties": {
@@ -4838,6 +8464,59 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WorkspaceAnalyticsResponse": {
+        "properties": {
+          "total_meetings": {
+            "type": "integer",
+            "title": "Total Meetings"
+          },
+          "processed_meetings": {
+            "type": "integer",
+            "title": "Processed Meetings"
+          },
+          "total_duration_hours": {
+            "type": "number",
+            "title": "Total Duration Hours"
+          },
+          "total_active_speech_hours": {
+            "type": "number",
+            "title": "Total Active Speech Hours"
+          },
+          "total_decisions": {
+            "type": "integer",
+            "title": "Total Decisions"
+          },
+          "total_tasks": {
+            "type": "integer",
+            "title": "Total Tasks"
+          },
+          "approved_or_done_tasks": {
+            "type": "integer",
+            "title": "Approved Or Done Tasks"
+          },
+          "overall_task_approval_rate": {
+            "type": "number",
+            "title": "Overall Task Approval Rate"
+          },
+          "avg_words_per_minute": {
+            "type": "number",
+            "title": "Avg Words Per Minute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_meetings",
+          "processed_meetings",
+          "total_duration_hours",
+          "total_active_speech_hours",
+          "total_decisions",
+          "total_tasks",
+          "approved_or_done_tasks",
+          "overall_task_approval_rate",
+          "avg_words_per_minute"
+        ],
+        "title": "WorkspaceAnalyticsResponse"
       }
     },
     "securitySchemes": {

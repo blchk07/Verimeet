@@ -1,0 +1,45 @@
+@startuml
+skinparam dpi 200
+skinparam shadowing false
+skinparam roundcorner 8
+
+title UML-діаграма діяльності бізнес-логіки серверної частини ПС «VeriMeet»
+
+start
+:Отримання запиту на обробку зустрічі\n(POST /api/v1/meetings/{id}/process);
+
+if (Завантажено аудіоблоки WAV?) then (так)
+  :Перевірити запис явної згоди\n(RecordingConsent.led_on = true);
+  if (Згода підтверджена?) then (ні)
+    :Повернути HTTP 403\n(consent_required);
+    stop
+  endif
+  :Встановити статус зустрічі "transcribing";
+  :Виконати DSP/VAD-аналіз кожного WAV-блоку\nE_RMS = sqrt((1/N) * sum(x_i^2));
+  :Оновити duration_sec, sample_rate_hz, avg_rms_energy;
+else (ні)
+  if (Наявні репліки транскрипту?) then (ні)
+    :Повернути HTTP 422\n(no_transcript_available);
+    stop
+  endif
+  :Встановити статус зустрічі "transcribing";
+endif
+
+if (Потрібна пакетна транскрипція ASR?) then (так)
+  :Викликати ASRProvider\n(faster-whisper або OpenAI-compatible);
+  :Зберегти репліки з таймкодами [MM:SS]\nі кумулятивним зміщенням чанків;
+endif
+
+:Побудувати 384-вимірні векторні ембединги\nта зберегти у pgvector (HNSW);
+
+:Синхронізувати мітки й фото маркерної дошки\ndelta_t = (t_event - t_start) - sum(delta_t_pause);
+
+:Згенерувати підсумок через LLMProvider\n(decision, key_point, open_question);
+:Відфільтрувати тези поза межами аудіо\nабо без перетину з транскриптом (BR-3);
+
+:Виділити доручення з цитатами та C in [0;1];
+:Розрахувати пріоритет S = w1*C + w2*U + w3*B\nз урахуванням ваг system_settings та міток;
+
+:Перевести зустріч у статус "processed"\nта зафіксувати подію в AuditLog;
+stop
+@enduml
