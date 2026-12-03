@@ -1,7 +1,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Body, Depends, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,13 @@ from app.schemas.admin import (
     BackupInfo,
     BackupRestoreRequest,
     BackupRestoreResponse,
+    CaInitRequest,
+    CertificateInitCaResponse,
+    CertificateIssuedResponse,
+    CertificateResponse,
+    CertificateRevokeRequest,
+    DeviceCertIssueRequest,
+    ServerCertIssueRequest,
     SystemSettingResponse,
     SystemSettingUpdateRequest,
     SystemSettingUpdateResponse,
@@ -28,6 +35,7 @@ from app.schemas.auth import UserResponse
 from app.services import (
     admin_service,
     backup_service,
+    certificate_service,
     export_import_service,
     settings_service,
 )
@@ -223,3 +231,108 @@ def admin_import_data(
 ) -> AdminImportResponse:
     """Import system settings and/or archived meetings from JSON payload."""
     return export_import_service.import_admin_data(db, payload, admin_user)
+
+
+@router.get("/certificates", response_model=list[CertificateResponse])
+def admin_list_certificates(
+    _: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+) -> list[CertificateResponse]:
+    """List X.509 CA, HTTPS server, and IoT mTLS certificates."""
+    return certificate_service.list_certificates(db)
+
+
+@router.post(
+    "/certificates/ca",
+    response_model=CertificateInitCaResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def admin_init_ca(
+    payload: CaInitRequest = Body(default_factory=CaInitRequest),
+    admin_user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+    storage: LocalFileStorage = Depends(get_storage),
+) -> CertificateInitCaResponse:
+    """Initialize internal VeriMeet Root CA or return existing active CA."""
+    cert, created = certificate_service.init_or_get_ca(
+        db,
+        storage,
+        admin_user,
+        common_name=payload.common_name,
+        valid_days=payload.valid_days,
+    )
+    return CertificateInitCaResponse(certificate=cert, created=created)
+
+
+@router.post(
+    "/certificates/server",
+    response_model=CertificateIssuedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def admin_issue_server_certificate(
+    payload: ServerCertIssueRequest = Body(default_factory=ServerCertIssueRequest),
+    admin_user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+    storage: LocalFileStorage = Depends(get_storage),
+) -> CertificateIssuedResponse:
+    """Issue a TLS certificate for the VeriMeet HTTPS server."""
+    return certificate_service.issue_server_certificate(
+        db,
+        storage,
+        admin_user,
+        common_name=payload.common_name,
+        san_dns=payload.san_dns,
+        san_ips=payload.san_ips,
+        valid_days=payload.valid_days,
+    )
+
+
+@router.post(
+    "/certificates/device/{device_id}",
+    response_model=CertificateIssuedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def admin_issue_device_certificate(
+    device_id: uuid.UUID,
+    payload: DeviceCertIssueRequest = Body(default_factory=DeviceCertIssueRequest),
+    admin_user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+    storage: LocalFileStorage = Depends(get_storage),
+) -> CertificateIssuedResponse:
+    """Issue an mTLS client certificate for a registered Raspberry Pi Zero 2 W."""
+    return certificate_service.issue_device_certificate(
+        db,
+        storage,
+        admin_user,
+        device_id,
+        valid_days=payload.valid_days,
+    )
+
+
+@router.get("/certificates/{cert_id}/pem")
+def admin_download_certificate_pem(
+    cert_id: uuid.UUID,
+    _: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+    storage: LocalFileStorage = Depends(get_storage),
+) -> Response:
+    """Download public X.509 PEM certificate (private keys are never exposed here)."""
+    pem_bytes, filename = certificate_service.get_certificate_pem(db, storage, cert_id)
+    return Response(
+        content=pem_bytes,
+        media_type="application/x-pem-file",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/certificates/{cert_id}/revoke", response_model=CertificateResponse)
+def admin_revoke_certificate(
+    cert_id: uuid.UUID,
+    payload: CertificateRevokeRequest = Body(default_factory=CertificateRevokeRequest),
+    admin_user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+) -> CertificateResponse:
+    """Revoke an active X.509 certificate and log the event in audit_log."""
+    return certificate_service.revoke_certificate(
+        db, cert_id, admin_user, reason=payload.reason
+    )

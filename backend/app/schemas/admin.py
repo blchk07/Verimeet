@@ -1,3 +1,4 @@
+import ipaddress
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -134,3 +135,63 @@ class AdminImportResponse(BaseModel):
     meetings_imported: int
     segments_imported: int
     tasks_imported: int
+
+
+class CaInitRequest(BaseModel):
+    common_name: str = Field(default="VeriMeet Root CA", min_length=2, max_length=255)
+    valid_days: int = Field(default=1825, ge=30, le=3650)
+
+
+class ServerCertIssueRequest(BaseModel):
+    common_name: str = Field(default="localhost", min_length=1, max_length=255)
+    san_dns: list[str] | None = None
+    san_ips: list[str] | None = None
+    valid_days: int = Field(default=365, ge=7, le=1825)
+
+    @field_validator("san_ips")
+    @classmethod
+    def check_san_ips(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        validated: list[str] = []
+        for item in v:
+            stripped = item.strip()
+            if stripped:
+                ipaddress.ip_address(stripped)
+                validated.append(stripped)
+        return validated
+
+
+class DeviceCertIssueRequest(BaseModel):
+    valid_days: int = Field(default=365, ge=7, le=1825)
+
+
+class CertificateRevokeRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=255)
+
+
+class CertificateResponse(BaseModel):
+    id: uuid.UUID
+    device_id: uuid.UUID | None
+    cert_type: str
+    common_name: str
+    serial_number: str
+    fingerprint_sha256: str
+    issued_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+    revocation_reason: str | None
+    status: str
+    days_remaining: int
+
+
+class CertificateInitCaResponse(BaseModel):
+    certificate: CertificateResponse
+    created: bool
+
+
+class CertificateIssuedResponse(BaseModel):
+    certificate: CertificateResponse
+    certificate_pem: str
+    private_key_pem: str
+    ca_certificate_pem: str

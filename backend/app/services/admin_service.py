@@ -12,6 +12,7 @@ from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.core.i18n import format_datetime_local, format_storage_bytes, locale_sort_key
 from app.core.security import hash_password
 from app.core.storage import LocalFileStorage
+from app.models.certificate import SecurityCertificate
 from app.models.device import IoTDevice
 from app.models.knowledge import Task, TranscriptSegment
 from app.models.meeting import Meeting
@@ -230,6 +231,9 @@ def get_system_stats(
 
     meeting_counts = Counter(m.status for m in meetings)
     task_counts = Counter(t.status for t in tasks)
+    certs = list(db.scalars(select(SecurityCertificate)))
+    certs_revoked = sum(1 for c in certs if c.revoked_at is not None)
+    certs_active = len(certs) - certs_revoked
     storage_bytes = _dir_size_bytes(storage.base_dir)
     eff_locale = locale_override or admin_user.locale
 
@@ -247,8 +251,8 @@ def get_system_stats(
         transcript_segments_indexed=segments_indexed,
         tasks_total=len(tasks),
         tasks_by_status=dict(task_counts),
-        certificates_active=0,
-        certificates_revoked=0,
+        certificates_active=certs_active,
+        certificates_revoked=certs_revoked,
         storage_bytes=storage_bytes,
         storage_formatted=format_storage_bytes(
             storage_bytes, admin_user.unit_system, eff_locale

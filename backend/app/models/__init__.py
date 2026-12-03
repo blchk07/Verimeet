@@ -1,3 +1,4 @@
+from app.models.certificate import SecurityCertificate
 from app.models.device import IoTDevice
 from app.models.knowledge import MeetingMarker, SummaryItem, Task, TranscriptSegment
 from app.models.meeting import (
@@ -19,6 +20,7 @@ __all__ = [
     "MeetingParticipant",
     "RecordingConsent",
     "RecordingPause",
+    "SecurityCertificate",
     "SummaryItem",
     "SystemSetting",
     "Task",

@@ -39,6 +39,7 @@ SNAPSHOT_TABLE_ORDER = [
     "summary_items",
     "tasks",
     "meeting_markers",
+    "security_certificates",
     "audit_log",
     "system_settings",
 ]
@@ -266,9 +267,10 @@ def restore_backup(
                     db.execute(sa.insert(table), parsed)
                 restored_counts[table_name] = len(rows)
 
+        actor_id = actor_user.id if db.get(User, actor_user.id) is not None else None
         db.add(
             AuditLog(
-                user_id=actor_user.id,
+                user_id=actor_id,
                 action="admin.backup_restore",
                 entity_type="backup",
                 details={
