@@ -55,7 +55,13 @@ def tmp_storage(tmp_path: Path) -> LocalFileStorage:
 
 
 @pytest.fixture()
-def client(db_session: Session, tmp_storage: LocalFileStorage) -> Generator[TestClient, None, None]:
+def client(
+    db_session: Session, tmp_storage: LocalFileStorage, monkeypatch: pytest.MonkeyPatch
+) -> Generator[TestClient, None, None]:
+    # Keep automated test suite offline & deterministic regardless of local .env provider settings
+    monkeypatch.setattr(settings, "llm_provider", "extractive")
+    monkeypatch.setattr(settings, "embedding_provider", "local_tfidf")
+
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 

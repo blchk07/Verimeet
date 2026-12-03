@@ -123,11 +123,11 @@ class OpenAICompatibleEmbedder:
 
 
 class GeminiEmbedder:
-    """Embedding client for Google Gemini text-embedding-004 REST API."""
+    """Embedding client for Google Gemini embedding REST API."""
 
     provider_name = "gemini"
 
-    def __init__(self, api_key: str, model: str = "text-embedding-004") -> None:
+    def __init__(self, api_key: str, model: str = "gemini-embedding-001") -> None:
         self.api_key = api_key
         self.model = model
 

@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "9f6b4b38-63d2-4d19-9f7e-202612030001",
-    "name": "VeriMeet — Лабораторна робота №3 (Бізнес-логіка та адміністрування)",
-    "description": "Послідовна демонстраційна колекція для захисту Лабораторної роботи №3 ПС «VeriMeet».\n\nПеред запуском:\n1. Запустіть Docker (docker compose up -d) та міграції (alembic upgrade head).\n2. Створіть адміністратора: python -m app.cli seed-admin --email admin@nure.ua --password StrongAdminPass123!\n3. Згенеруйте тестовий WAV: python -m app.cli make-sample-wav\n4. Запустіть сервер: uvicorn app.main:app --reload\n5. Запускайте запити по порядку зверху вниз (або через Collection Runner) — усі токени, UUID, backup_id та cert_id підставляються автоматично.",
+    "name": "VeriMeet — Лабораторна робота №3 (Live AI + Адміністрування)",
+    "description": "Послідовна демонстраційна колекція для захисту Лабораторної роботи №3 ПС «VeriMeet» із реальним розпізнаванням мовлення (faster-whisper small) та Google Gemini API.\n\nПеред запуском:\n1. Запустіть Docker (docker compose up -d) та міграції (alembic upgrade head).\n2. Створіть адміністратора: python -m app.cli seed-admin --email admin@nure.ua --password StrongAdminPass123!\n3. Переконайтеся, що файл backend/storage/real_meeting.wav існує (або виберіть його у запиті 02.6).\n4. Запустіть сервер: uvicorn app.main:app --reload\n5. Запускайте запити по порядку зверху вниз — усі токени, UUID, backup_id та cert_id підставляються автоматично.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -325,7 +325,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"local_session_id\": \"rpi-sess-{{run_id}}\",\n  \"title\": \"Архітектурна синхронізація #{{run_id}}\",\n  \"description\": \"Обговорення безпеки, RAG-пошуку та Raspberry Pi Zero 2 W\",\n  \"language\": \"uk\",\n  \"started_at\": \"{{meeting_started_at}}\",\n  \"led_on\": true,\n  \"consent_method\": \"gpio_button\",\n  \"participants\": [\"Ґанок Олександр\", \"Іван Коваль\"]\n}"
+              "raw": "{\n  \"local_session_id\": \"rpi-sess-{{run_id}}\",\n  \"title\": \"Синхронізація VeriMeet #{{run_id}}\",\n  \"description\": \"Реальний голосовий запис: PostgreSQL pgvector, X.509 сертифікати, USB-мікрофон\",\n  \"language\": \"uk\",\n  \"started_at\": \"{{meeting_started_at}}\",\n  \"led_on\": true,\n  \"consent_method\": \"gpio_button\",\n  \"participants\": [\"Ґанок Олександр\", \"Іван Коваль\"]\n}"
             },
             "url": "{{base_url}}/api/v1/device/sessions"
           }
@@ -357,19 +357,19 @@
           }
         },
         {
-          "name": "02.6 Завантаження WAV-блоку (авто-RMS, частота 16кГц, SHA-256)",
+          "name": "02.6 Завантаження реального голосового WAV (авто-RMS, 16кГц, SHA-256)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('WAV-блок завантажено (201)', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Голосовий WAV-блок завантажено (201)', function () { pm.response.to.have.status(201); });",
                   "const body = pm.response.json();",
                   "pm.test('Тривалість і RMS визначено автоматично з WAV', function () {",
-                  "  pm.expect(body.duration_sec).to.eql(4.0);",
+                  "  pm.expect(body.duration_sec).to.be.above(30);",
                   "  pm.expect(body.sample_rate_hz).to.eql(16000);",
-                  "  pm.expect(body.avg_rms_energy).to.be.above(0.1);",
+                  "  pm.expect(body.avg_rms_energy).to.be.above(0.05);",
                   "});"
                 ]
               }
@@ -379,17 +379,17 @@
             "method": "POST",
             "header": [
               { "key": "X-Device-Token", "value": "{{device_token}}" },
-              { "key": "X-Checksum-SHA256", "value": "b85dfad0b25a05bbbb7ebab650fdd65c2b3efdc5c683ae1f6bb9bc16e3f573fc" }
+              { "key": "X-Checksum-SHA256", "value": "a0f4ca2cd94661f27937796ea48f5934a58a42238019ea0894130aee9bbb9154" }
             ],
             "body": {
               "mode": "formdata",
               "formdata": [
                 { "key": "chunk_index", "value": "0", "type": "text" },
-                { "key": "file", "type": "file", "src": "storage/sample_meeting.wav" }
+                { "key": "file", "type": "file", "src": "storage/real_meeting.wav" }
               ]
             },
             "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/audio",
-            "description": "Прикріпіть backend/storage/sample_meeting.wav (або вкажіть робочу директорію Postman на папку backend). Контрольна сума SHA-256 збігається з детерміновано згенерованим файлом."
+            "description": "Завантажує реальний голосовий запис backend/storage/real_meeting.wav (36.12 с, 16 кГц, mono PCM) із перевіркою SHA-256."
           }
         },
         {
@@ -401,10 +401,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('VAD-аналіз виконано (200)', function () { pm.response.to.have.status(200); });",
-                  "pm.test('Якість звуку good та ~2с мовлення', function () {",
+                  "pm.test('Якість звуку good та активне мовлення > 15с', function () {",
                   "  const body = pm.response.json();",
                   "  pm.expect(body.quality_status).to.eql('good');",
-                  "  pm.expect(body.active_speech_sec).to.be.within(1.9, 2.1);",
+                  "  pm.expect(body.active_speech_sec).to.be.above(15);",
                   "});"
                 ]
               }
@@ -498,48 +498,24 @@
       ]
     },
     {
-      "name": "03. Конвеєр обробки, підсумок, завдання та RAG (MF-3..MF-6)",
+      "name": "03. Живий ШІ-конвеєр (faster-whisper + Gemini), завдання та RAG (MF-3..MF-6)",
       "item": [
         {
-          "name": "03.1 Збереження реплік транскрипту (авто-індексація 384-dim pgvector)",
+          "name": "03.1 Повна ШІ-обробка аудіо: Whisper small + Gemini (run_asr=true)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Репліки збережено та проіндексовано (201)', function () { pm.response.to.have.status(201); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{organizer_token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"segments\": [\n    {\n      \"segment_index\": 0,\n      \"speaker_label\": \"Олександр\",\n      \"start_sec\": 0.4,\n      \"end_sec\": 1.5,\n      \"text\": \"Ми вирішили використовувати PostgreSQL та pgvector для векторного пошуку.\",\n      \"confidence\": 0.96\n    },\n    {\n      \"segment_index\": 1,\n      \"speaker_label\": \"Іван\",\n      \"start_sec\": 1.5,\n      \"end_sec\": 2.7,\n      \"text\": \"Потрібно налаштувати X.509 сертифікати та перевірку SHA-256 до п'ятниці.\",\n      \"confidence\": 0.93\n    },\n    {\n      \"segment_index\": 2,\n      \"speaker_label\": \"Олександр\",\n      \"start_sec\": 2.7,\n      \"end_sec\": 3.8,\n      \"text\": \"Чи потрібно тестувати мікрофон на відстані 3-4 метри?\",\n      \"confidence\": 0.91\n    }\n  ]\n}"
-            },
-            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/transcript"
-          }
-        },
-        {
-          "name": "03.2 Пакетний конвеєр обробки (/process)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Конвеєр обробки завершено (200)', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Живий ШІ-конвеєр завершено (200)', function () { pm.response.to.have.status(200); });",
                   "const body = pm.response.json();",
-                  "pm.test('Статус processed, створено підсумок і завдання', function () {",
+                  "pm.test('Спрацювали faster_whisper та Gemini', function () {",
                   "  pm.expect(body.status).to.eql('processed');",
-                  "  pm.expect(body.summary_items_created).to.be.at.least(2);",
-                  "  pm.expect(body.tasks_created).to.eql(1);",
+                  "  pm.expect(body.asr_provider).to.eql('faster_whisper');",
+                  "  pm.expect(body.transcript_segments_count).to.be.at.least(2);",
+                  "  pm.expect(body.summary_items_created).to.be.at.least(1);",
+                  "  pm.expect(body.tasks_created).to.be.at.least(1);",
                   "});"
                 ]
               }
@@ -553,20 +529,42 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"run_asr\": false,\n  \"generate_summary\": true,\n  \"extract_tasks\": true,\n  \"reindex_embeddings\": true\n}"
+              "raw": "{\n  \"run_asr\": true,\n  \"overwrite_transcript\": true,\n  \"generate_summary\": true,\n  \"extract_tasks\": true,\n  \"reindex_embeddings\": true\n}"
             },
-            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/process"
+            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/process",
+            "description": "Автоматично розпізнає українське мовлення через faster-whisper small, індексує 384-dim вектори, через Google Gemini генерує підсумок і виділяє завдання з пріоритетами."
           }
         },
         {
-          "name": "03.3 Отримання перевірюваного підсумку з таймкодами (MF-4)",
+          "name": "03.2 Перегляд розпізнаної Whisper стенограми з таймкодами",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Підсумок отримано (200)', function () { pm.response.to.have.status(200); });"
+                  "pm.test('Стенограму отримано (200)', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Є розпізнані репліки з таймкодами', function () { pm.expect(pm.response.json().length).to.be.at.least(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{organizer_token}}" }],
+            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/transcript"
+          }
+        },
+        {
+          "name": "03.3 Перегляд підсумку від Gemini з перевіреними таймкодами (MF-4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Підсумок отримано (200)', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Є пункти підсумку', function () { pm.expect(pm.response.json().length).to.be.at.least(1); });"
                 ]
               }
             }
@@ -578,7 +576,27 @@
           }
         },
         {
-          "name": "03.4 Створення завдання з авто-пріоритетом S (Формула 2.2)",
+          "name": "03.4 Перегляд виділених Gemini завдань (відсортовані за S)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Завдання отримано (200)', function () { pm.response.to.have.status(200); });",
+                  "pm.test('ШІ виділив щонайменше 1 завдання', function () { pm.expect(pm.response.json().length).to.be.at.least(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{organizer_token}}" }],
+            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/tasks"
+          }
+        },
+        {
+          "name": "03.5 Призначення завдання виконавцю з дедлайном -> Формула 2.2",
           "event": [
             {
               "listen": "test",
@@ -601,13 +619,13 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"assignee_id\": \"{{participant_id}}\",\n  \"title\": \"Налаштувати X.509 сертифікати на Raspberry Pi\",\n  \"source_quote\": \"Потрібно налаштувати X.509 сертифікати та перевірку SHA-256 до п'ятниці.\",\n  \"start_sec\": 1.5,\n  \"end_sec\": 2.7,\n  \"due_date\": \"{{task_due_date}}\",\n  \"semantic_importance\": 0.9,\n  \"has_important_marker\": true\n}"
+              "raw": "{\n  \"assignee_id\": \"{{participant_id}}\",\n  \"title\": \"Налаштувати X.509 сертифікати безпеки та SHA-256\",\n  \"source_quote\": \"Потрібно до п'ятниці налаштувати X.509 сертифікати безпеки та перевірити контрольну суму SHA-256.\",\n  \"start_sec\": 13.0,\n  \"end_sec\": 24.0,\n  \"due_date\": \"{{task_due_date}}\",\n  \"semantic_importance\": 0.9,\n  \"has_important_marker\": true\n}"
             },
             "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/tasks"
           }
         },
         {
-          "name": "03.5 [Негативний] Погодження завдання організатором, а не виконавцем (403)",
+          "name": "03.6 [Негативний] Погодження завдання організатором, а не виконавцем (403)",
           "event": [
             {
               "listen": "test",
@@ -630,7 +648,7 @@
           }
         },
         {
-          "name": "03.6 Погодження завдання призначеним виконавцем (MF-5)",
+          "name": "03.7 Погодження завдання призначеним виконавцем (MF-5)",
           "event": [
             {
               "listen": "test",
@@ -650,7 +668,7 @@
           }
         },
         {
-          "name": "03.7 Гібридний семантичний пошук (pgvector + FTS, Формула 2.3)",
+          "name": "03.8 Гібридний семантичний пошук (pgvector + FTS, Формула 2.3)",
           "event": [
             {
               "listen": "test",
@@ -667,18 +685,18 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{organizer_token}}" }],
             "url": {
-              "raw": "{{base_url}}/api/v1/search/semantic?q=сертифікати X.509 SHA-256&mode=hybrid",
+              "raw": "{{base_url}}/api/v1/search/semantic?q=векторного пошуку сертифікати&mode=hybrid",
               "host": ["{{base_url}}"],
               "path": ["api", "v1", "search", "semantic"],
               "query": [
-                { "key": "q", "value": "сертифікати X.509 SHA-256" },
+                { "key": "q", "value": "векторного пошуку сертифікати" },
                 { "key": "mode", "value": "hybrid" }
               ]
             }
           }
         },
         {
-          "name": "03.8 RAG-відповідь по архіву з таймкодами (MF-6)",
+          "name": "03.9 Жива RAG-відповідь від Gemini з таймкодами (MF-6)",
           "event": [
             {
               "listen": "test",
@@ -687,7 +705,7 @@
                 "exec": [
                   "pm.test('RAG-відповідь сформовано (200)', function () { pm.response.to.have.status(200); });",
                   "const body = pm.response.json();",
-                  "pm.test('Відповідь перевірена таймкодами (grounded=true)', function () {",
+                  "pm.test('Відповідь Gemini перевірена таймкодами (grounded=true)', function () {",
                   "  pm.expect(body.grounded).to.eql(true);",
                   "  pm.expect(body.citations.length).to.be.at.least(1);",
                   "});"
@@ -704,7 +722,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"question\": \"Що вирішили використовувати для векторного пошуку та які сертифікати налаштувати?\"\n}"
+              "raw": "{\n  \"question\": \"Що вирішили використовувати для векторного пошуку та які сертифікати потрібно налаштувати?\"\n}"
             },
             "url": "{{base_url}}/api/v1/rag/ask"
           }

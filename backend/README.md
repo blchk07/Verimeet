@@ -46,12 +46,9 @@
 
 ## Демонстрація через Postman (Лабораторна робота №3)
 
-1. Згенеруйте тестовий 4-секундний WAV-файл (у `storage/`, не комітиться до Git):
-   ```powershell
-   python -m app.cli make-sample-wav
-   ```
-2. Переконайтеся, що створено адміністратора (`seed-admin`) і запущено сервер `uvicorn app.main:app --reload`.
-3. Імпортуйте у Postman файл `docs/verimeet_lab3.postman_collection.json` (рекомендовано вказати у налаштуваннях Postman робочу директорію `backend/`, або у запиті `02.6` вибрати `backend/storage/sample_meeting.wav`).
+1. Переконайтеся, що встановлено `faster-whisper` (`pip install -r requirements-asr.txt`), у `.env` задано `LLM_PROVIDER=gemini` (або `extractive`), створено адміністратора (`seed-admin`) і запущено сервер `uvicorn app.main:app --reload`.
+2. Для завантаження в Postman у `storage/real_meeting.wav` підготовлено голосовий запис 16 кГц mono PCM (або за потреби згенеруйте синтетичний WAV командою `python -m app.cli make-sample-wav`).
+3. Імпортуйте у Postman файл `docs/verimeet_lab3.postman_collection.json` (у налаштуваннях Postman **Settings → General → Working directory** вкажіть папку `backend`, або у запиті `02.6` виберіть `backend/storage/real_meeting.wav`).
 4. Запускайте запити по черзі від `01.1` до `05.13` або через **Collection Runner** — усі токени, `UUID`, `backup_id` і `cert_id` підставляються автоматично.
 
 ## CLI-утиліти та перевірка

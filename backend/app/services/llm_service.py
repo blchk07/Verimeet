@@ -294,9 +294,9 @@ class ExtractiveLocalProvider:
 
         for seg in segments:
             text = seg.text.strip()
-            if text.endswith("?"):
-                continue
             lower = text.casefold()
+            if text.endswith("?") or any(cue in lower for cue in _QUESTION_CUES):
+                continue
             matched_weights = [w for cue, w in _TASK_CUES if cue in lower]
             if not matched_weights:
                 continue
@@ -390,22 +390,27 @@ def _parse_tasks_json(raw_text: str) -> list[ExtractedTask]:
 class GeminiLLMProvider:
     """Google Gemini REST API client with low-temperature grounded generation."""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.0-flash") -> None:
+    def __init__(self, api_key: str, model: str = "gemini-flash-lite-latest") -> None:
         self.api_key = api_key
         self.model_name = model
 
-    def _generate(self, prompt: str, *, temperature: float = 0.15) -> str:
+    def _generate(
+        self, prompt: str, *, temperature: float = 0.15, json_mode: bool = False
+    ) -> str:
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model_name}:generateContent"
         )
+        gen_cfg: dict[str, Any] = {"temperature": temperature}
+        if json_mode:
+            gen_cfg["responseMimeType"] = "application/json"
         try:
             resp = httpx.post(
                 url,
                 params={"key": self.api_key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": temperature},
+                    "generationConfig": gen_cfg,
                 },
                 timeout=settings.llm_timeout_sec,
             )
@@ -426,11 +431,13 @@ class GeminiLLMProvider:
             f"{ctx.timecode} [{ctx.meeting_title}] ({ctx.speaker_label or 'Speaker'}): {ctx.text}"
             for ctx in contexts
         )
+        valid_codes = ", ".join(sorted({ctx.timecode for ctx in contexts}))
         lang_hint = "Ukrainian" if locale == "uk" else "English"
         prompt = (
             f"Answer strictly using ONLY the meeting transcript excerpts below in {lang_hint}. "
-            f"Every claim MUST include its exact timecode citation like {format_timecode(contexts[0].start_sec)}. "
-            f"Do not invent facts.\n\nQuestion: {question}\n\nExcerpts:\n{context_block}"
+            f"Use ONLY exact [MM:SS] timecode citations from this allowed list: {valid_codes}. "
+            f"Every claim MUST include its [MM:SS] citation in square brackets (not ranges). "
+            f"Do not invent facts or timestamps.\n\nQuestion: {question}\n\nExcerpts:\n{context_block}"
         )
         return self._generate(prompt, temperature=temperature)
 
@@ -451,7 +458,7 @@ class GeminiLLMProvider:
             "Use exact timestamps from the transcript.\n\n"
             f"Transcript:\n{_format_segments_for_prompt(segments)}"
         )
-        raw = self._generate(prompt, temperature=temperature)
+        raw = self._generate(prompt, temperature=temperature, json_mode=True)
         try:
             return _parse_summary_json(raw, self.model_name)
         except ValueError:
@@ -475,7 +482,7 @@ class GeminiLLMProvider:
             '"start_sec": number, "end_sec": number, "semantic_importance": 0.0..1.0}.\n\n'
             f"Transcript:\n{_format_segments_for_prompt(segments)}"
         )
-        raw = self._generate(prompt, temperature=temperature)
+        raw = self._generate(prompt, temperature=temperature, json_mode=True)
         try:
             return _parse_tasks_json(raw)
         except ValueError:

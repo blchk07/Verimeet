@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
 
     asr_provider: str = "faster_whisper"
-    whisper_model_size: str = "base"
+    whisper_model_size: str = "small"
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
     asr_api_key: str | None = None
@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     llm_provider: str = "extractive"
     llm_api_key: str | None = None
     llm_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gemini-2.0-flash"
-    llm_timeout_sec: float = 30.0
+    llm_model: str = "gemini-flash-lite-latest"
+    llm_timeout_sec: float = 45.0
 
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = None

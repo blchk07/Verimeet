@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
+import numpy as np
 
 from app.core.config import settings
 from app.core.exceptions import AppError
+from app.services.audio_processing import read_wav_mono
 
 
 @dataclass(frozen=True)
@@ -37,12 +40,24 @@ class ASRProvider(Protocol):
 
 @lru_cache(maxsize=2)
 def _load_whisper_model(model_size: str, device: str, compute_type: str) -> Any:
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     try:
         from faster_whisper import WhisperModel  # type: ignore[import-not-found]
     except ImportError as exc:
         raise AppError("provider_error", status_code=503) from exc
 
     return WhisperModel(model_size, device=device, compute_type=compute_type)
+
+
+def _load_audio_16k_float32(path: Path) -> np.ndarray:
+    """Decode PCM WAV via stdlib wave+numpy and resample to 16 kHz mono float32 for Whisper."""
+    samples, sr, _channels, _duration = read_wav_mono(path)
+    if sr == 16000:
+        return samples.astype(np.float32, copy=False)
+    target_len = max(1, int(round(samples.size * 16000.0 / float(sr))))
+    x_old = np.linspace(0.0, 1.0, samples.size, endpoint=False)
+    x_new = np.linspace(0.0, 1.0, target_len, endpoint=False)
+    return np.interp(x_new, x_old, samples).astype(np.float32)
 
 
 class FasterWhisperASRProvider:
@@ -70,8 +85,9 @@ class FasterWhisperASRProvider:
         cumulative_offset = 0.0
 
         for path, chunk_duration in chunks:
+            audio_input = _load_audio_16k_float32(path)
             segments_iter, _info = model.transcribe(
-                str(path),
+                audio_input,
                 language=language,
                 vad_filter=True,
                 beam_size=5,
