@@ -44,6 +44,16 @@
 - **Мовна модель (`LLM_PROVIDER`)**: `extractive` (за замовчуванням, локальний синтез із прив'язкою до таймкодів), `gemini`, `openai_compatible`, `ollama`.
 - **Розпізнавання мовлення (`ASR_PROVIDER`)**: `faster_whisper` або `openai_compatible`.
 
+## Демонстрація через Postman (Лабораторна робота №3)
+
+1. Згенеруйте тестовий 4-секундний WAV-файл (у `storage/`, не комітиться до Git):
+   ```powershell
+   python -m app.cli make-sample-wav
+   ```
+2. Переконайтеся, що створено адміністратора (`seed-admin`) і запущено сервер `uvicorn app.main:app --reload`.
+3. Імпортуйте у Postman файл `docs/verimeet_lab3.postman_collection.json` (рекомендовано вказати у налаштуваннях Postman робочу директорію `backend/`, або у запиті `02.6` вибрати `backend/storage/sample_meeting.wav`).
+4. Запускайте запити по черзі від `01.1` до `05.13` або через **Collection Runner** — усі токени, `UUID`, `backup_id` і `cert_id` підставляються автоматично.
+
 ## CLI-утиліти та перевірка
 
 - Експорт специфікації OpenAPI 3.1:

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 from pathlib import Path
+import wave
 
+import numpy as np
 from sqlalchemy import select
 
 from app.core.security import hash_password
@@ -51,6 +55,26 @@ def export_openapi(output: str) -> None:
     print(f"Exported OpenAPI schema to {out_path}")
 
 
+def make_sample_wav(output: str = "storage/sample_meeting.wav") -> None:
+    """Generate a 4s 16-bit PCM WAV sample (1s silence + 2s tone + 1s silence) for demo uploads."""
+    sample_rate = 16000
+    silence = np.zeros(sample_rate, dtype=np.int16)
+    t = np.linspace(0.0, 2.0, 2 * sample_rate, endpoint=False)
+    tone = (0.4 * 32767.0 * np.sin(2.0 * math.pi * 440.0 * t)).astype(np.int16)
+    samples = np.concatenate([silence, tone, silence])
+
+    out_path = Path(output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(samples.tobytes())
+
+    digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    print(f"Generated WAV: {out_path} (4.0s, 16000Hz, sha256={digest})")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="VeriMeet backend administration CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -63,11 +87,16 @@ def main() -> None:
     p_openapi = sub.add_parser("export-openapi", help="Write OpenAPI JSON specification")
     p_openapi.add_argument("--output", default="docs/openapi.json")
 
+    p_wav = sub.add_parser("make-sample-wav", help="Generate sample PCM WAV for Postman/demo upload")
+    p_wav.add_argument("--output", default="storage/sample_meeting.wav")
+
     args = parser.parse_args()
     if args.command == "seed-admin":
         seed_admin(args.email, args.password, args.full_name)
     elif args.command == "export-openapi":
         export_openapi(args.output)
+    elif args.command == "make-sample-wav":
+        make_sample_wav(args.output)
 
 
 if __name__ == "__main__":
