@@ -18,9 +18,9 @@ from app.models.user import User
 from app.services import settings_service
 
 TABLES_TO_TRUNCATE = (
-    "audit_log, security_certificates, meeting_markers, tasks, summary_items, "
-    "transcript_segments, audio_files, recording_pauses, recording_consents, "
-    "meeting_participants, meetings, iot_devices, users"
+    "audit_log, security_certificates, system_settings, meeting_markers, tasks, "
+    "summary_items, transcript_segments, audio_files, recording_pauses, "
+    "recording_consents, meeting_participants, meetings, iot_devices, users"
 )
 
 

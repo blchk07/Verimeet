@@ -294,6 +294,8 @@ class ExtractiveLocalProvider:
 
         for seg in segments:
             text = seg.text.strip()
+            if text.endswith("?"):
+                continue
             lower = text.casefold()
             matched_weights = [w for cue, w in _TASK_CUES if cue in lower]
             if not matched_weights:

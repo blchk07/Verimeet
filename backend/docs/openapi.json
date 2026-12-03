@@ -1856,55 +1856,6 @@
         }
       }
     },
-    "/api/v1/meetings/{meeting_id}/transcript/reindex": {
-      "post": {
-        "tags": [
-          "transcripts"
-        ],
-        "summary": "Reindex Meeting Embeddings",
-        "description": "Recompute 384-dim semantic embeddings for all transcript segments of a meeting.",
-        "operationId": "reindex_meeting_embeddings_api_v1_meetings__meeting_id__transcript_reindex_post",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "meeting_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Meeting Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReindexResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/search": {
       "get": {
         "tags": [
@@ -1954,6 +1905,55 @@
                     "$ref": "#/components/schemas/TranscriptSearchHit"
                   },
                   "title": "Response Search Archive Api V1 Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{meeting_id}/reindex": {
+      "post": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Reindex Meeting Embeddings",
+        "description": "Recompute 384-dim semantic embeddings for all transcript segments of a meeting.",
+        "operationId": "reindex_meeting_embeddings_api_v1_meetings__meeting_id__reindex_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meeting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Meeting Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexResponse"
                 }
               }
             }

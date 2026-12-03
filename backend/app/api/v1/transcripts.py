@@ -91,7 +91,7 @@ def search_archive(
     return knowledge_service.search_transcripts(db, current_user, q, limit=limit)
 
 
-@router.post("/reindex", response_model=ReindexResponse)
+@search_router.post("/meetings/{meeting_id}/reindex", response_model=ReindexResponse)
 def reindex_meeting_embeddings(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
