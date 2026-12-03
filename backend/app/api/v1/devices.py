@@ -13,6 +13,7 @@ from app.schemas.device import (
     DeviceSessionFinishResponse,
     DeviceSessionResponse,
     DeviceSessionStartRequest,
+    DeviceTokenRotateResponse,
     IoTDeviceCreate,
     IoTDeviceCreatedResponse,
     IoTDeviceResponse,
@@ -78,6 +79,22 @@ def delete_device(
 ) -> None:
     device = device_service.get_device_checked(db, device_id, current_user)
     device_service.delete_device(db, device)
+
+
+@user_devices_router.post("/{device_id}/rotate-token", response_model=DeviceTokenRotateResponse)
+def rotate_device_token(
+    device_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DeviceTokenRotateResponse:
+    """Issue a new X-Device-Token for a Raspberry Pi Zero 2 W and invalidate the old one."""
+    device = device_service.get_device_checked(db, device_id, current_user)
+    updated, raw_token = device_service.rotate_device_token(db, device, current_user)
+    return DeviceTokenRotateResponse(
+        device_id=updated.id,
+        hardware_id=updated.hardware_id,
+        device_token=raw_token,
+    )
 
 
 @device_agent_router.post("/heartbeat", response_model=IoTDeviceResponse)

@@ -3,12 +3,13 @@ from __future__ import annotations
 import csv
 import io
 import json
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import AppError, BadRequestError, UnprocessableError
 from app.core.i18n import (
     EXPORT_LABELS,
     format_datetime_local,
@@ -18,9 +19,10 @@ from app.core.i18n import (
 from app.models.device import IoTDevice
 from app.models.knowledge import MeetingMarker, SummaryItem, Task, TranscriptSegment
 from app.models.meeting import Meeting, RecordingConsent, RecordingPause
-from app.models.system import AuditLog
+from app.models.system import AuditLog, SystemSetting
 from app.models.user import User
-from app.services import analytics_service, meeting_service
+from app.schemas.admin import AdminImportRequest, AdminImportResponse
+from app.services import analytics_service, embedding_service, meeting_service, priority_service, settings_service
 
 
 def export_meeting(
@@ -338,3 +340,238 @@ def export_user_gdpr_data(db: Session, user: User) -> dict:
             for a in audits
         ],
     }
+
+
+def export_admin_data(
+    db: Session,
+    *,
+    scope: Literal["settings", "meetings", "full"] = "full",
+    fmt: Literal["json", "csv"] = "json",
+) -> tuple[bytes, str, str]:
+    """Export system settings and/or meetings archive for administrative portability."""
+    settings_rows = list(db.scalars(select(SystemSetting).order_by(SystemSetting.key.asc())))
+    meetings_rows = list(db.scalars(select(Meeting).order_by(Meeting.created_at.desc())))
+
+    if fmt == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        if scope == "settings":
+            writer.writerow(["key", "value_json", "description", "updated_at"])
+            for s in settings_rows:
+                writer.writerow(
+                    [s.key, json.dumps(s.value, ensure_ascii=False), s.description or "", s.updated_at.isoformat()]
+                )
+        else:
+            writer.writerow(["meeting_id", "title", "language", "status", "created_at"])
+            for m in meetings_rows:
+                writer.writerow([str(m.id), m.title, m.language, m.status, m.created_at.isoformat()])
+        return ("\ufeff" + buf.getvalue()).encode("utf-8"), "text/csv; charset=utf-8", f"verimeet_admin_{scope}.csv"
+
+    payload: dict[str, Any] = {}
+    if scope in ("settings", "full"):
+        payload["settings"] = {s.key: s.value for s in settings_rows}
+    if scope in ("meetings", "full"):
+        exported_meetings = []
+        for m in meetings_rows:
+            segs = list(
+                db.scalars(
+                    select(TranscriptSegment)
+                    .where(TranscriptSegment.meeting_id == m.id)
+                    .order_by(TranscriptSegment.segment_index.asc())
+                )
+            )
+            sums = list(db.scalars(select(SummaryItem).where(SummaryItem.meeting_id == m.id)))
+            tasks = list(db.scalars(select(Task).where(Task.meeting_id == m.id)))
+            exported_meetings.append(
+                {
+                    "title": m.title,
+                    "description": m.description,
+                    "language": m.language,
+                    "status": m.status,
+                    "transcript": [
+                        {
+                            "segment_index": s.segment_index,
+                            "speaker_label": s.speaker_label,
+                            "start_sec": s.start_sec,
+                            "end_sec": s.end_sec,
+                            "text": s.text,
+                            "confidence": s.confidence,
+                        }
+                        for s in segs
+                    ],
+                    "summary": [
+                        {
+                            "section_type": sm.section_type,
+                            "content": sm.content,
+                            "start_sec": sm.start_sec,
+                            "end_sec": sm.end_sec,
+                            "model_name": sm.model_name,
+                        }
+                        for sm in sums
+                    ],
+                    "tasks": [
+                        {
+                            "title": tk.title,
+                            "description": tk.description,
+                            "source_quote": tk.source_quote,
+                            "start_sec": tk.start_sec,
+                            "end_sec": tk.end_sec,
+                            "semantic_importance": tk.semantic_importance,
+                            "has_important_marker": tk.has_important_marker,
+                        }
+                        for tk in tasks
+                    ],
+                }
+            )
+        payload["meetings"] = exported_meetings
+
+    return (
+        json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+        "application/json; charset=utf-8",
+        f"verimeet_admin_{scope}.json",
+    )
+
+
+def import_admin_data(
+    db: Session,
+    payload: AdminImportRequest,
+    actor_user: User,
+) -> AdminImportResponse:
+    """Validate and transactionally import system settings and/or archived meetings."""
+    if payload.settings is None and payload.meetings is None:
+        raise UnprocessableError("import_invalid")
+
+    settings_updated = 0
+    meetings_imported = 0
+    segments_imported = 0
+    tasks_imported = 0
+
+    if payload.settings:
+        for key, value in payload.settings.items():
+            settings_service.update_setting(db, key, value, actor_user)
+            settings_updated += 1
+
+    if payload.meetings:
+        embedder = embedding_service.get_embedding_provider()
+        weights = settings_service.get_priority_weights(db)
+        try:
+            for item in payload.meetings:
+                title = str(item.get("title", "")).strip()
+                if not title:
+                    raise UnprocessableError("import_invalid")
+                lang = item.get("language", "uk")
+                if lang not in ("uk", "en"):
+                    raise UnprocessableError("import_invalid")
+                meeting = Meeting(
+                    owner_id=actor_user.id,
+                    title=title[:255],
+                    description=item.get("description"),
+                    language=lang,
+                    status=item.get("status", "processed")
+                    if item.get("status")
+                    in ("created", "recording", "uploaded", "transcribing", "processed", "failed")
+                    else "processed",
+                )
+                db.add(meeting)
+                db.flush()
+
+                raw_segs = item.get("transcript", []) or []
+                if raw_segs:
+                    texts = [str(s.get("text", "")).strip() for s in raw_segs]
+                    if any(not t_str for t_str in texts):
+                        raise UnprocessableError("import_invalid")
+                    vecs = embedder.embed_texts(texts)
+                    for idx, (s_row, vec) in enumerate(zip(raw_segs, vecs)):
+                        start_s = float(s_row.get("start_sec", 0.0))
+                        end_s = max(start_s, float(s_row.get("end_sec", start_s)))
+                        db.add(
+                            TranscriptSegment(
+                                meeting_id=meeting.id,
+                                segment_index=int(s_row.get("segment_index", idx)),
+                                speaker_label=s_row.get("speaker_label"),
+                                start_sec=start_s,
+                                end_sec=end_s,
+                                text=str(s_row["text"]).strip(),
+                                confidence=s_row.get("confidence"),
+                                embedding=vec,
+                            )
+                        )
+                        segments_imported += 1
+
+                for sm in item.get("summary", []) or []:
+                    sec_type = sm.get("section_type", "key_point")
+                    if sec_type not in ("key_point", "decision", "open_question"):
+                        raise UnprocessableError("import_invalid")
+                    s_sec = max(0.0, float(sm.get("start_sec", 0.0)))
+                    e_sec = max(s_sec, float(sm.get("end_sec", s_sec)))
+                    db.add(
+                        SummaryItem(
+                            meeting_id=meeting.id,
+                            section_type=sec_type,
+                            content=str(sm.get("content", "")).strip(),
+                            start_sec=s_sec,
+                            end_sec=e_sec,
+                            model_name=sm.get("model_name"),
+                        )
+                    )
+
+                for tk in item.get("tasks", []) or []:
+                    tk_title = str(tk.get("title", "")).strip()
+                    if not tk_title:
+                        raise UnprocessableError("import_invalid")
+                    sem_imp = tk.get("semantic_importance")
+                    has_mk = bool(tk.get("has_important_marker", False))
+                    score = priority_service.calculate_task_priority(
+                        semantic_importance=sem_imp,
+                        due_date=None,
+                        has_important_marker=has_mk,
+                        weights=weights,
+                    ).priority_score
+                    db.add(
+                        Task(
+                            meeting_id=meeting.id,
+                            title=tk_title[:255],
+                            description=tk.get("description"),
+                            source_quote=tk.get("source_quote"),
+                            start_sec=tk.get("start_sec"),
+                            end_sec=tk.get("end_sec"),
+                            status="pending_approval",
+                            semantic_importance=sem_imp,
+                            has_important_marker=has_mk,
+                            priority_score=score,
+                        )
+                    )
+                    tasks_imported += 1
+
+                meetings_imported += 1
+
+            db.add(
+                AuditLog(
+                    user_id=actor_user.id,
+                    action="admin.import",
+                    entity_type="system",
+                    details={
+                        "meetings_imported": meetings_imported,
+                        "segments_imported": segments_imported,
+                        "tasks_imported": tasks_imported,
+                    },
+                )
+            )
+            db.commit()
+        except (TypeError, ValueError, KeyError) as exc:
+            db.rollback()
+            raise UnprocessableError("import_invalid") from exc
+        except UnprocessableError:
+            db.rollback()
+            raise
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise AppError("db_error", status_code=500) from exc
+
+    return AdminImportResponse(
+        settings_updated=settings_updated,
+        meetings_imported=meetings_imported,
+        segments_imported=segments_imported,
+        tasks_imported=tasks_imported,
+    )
+

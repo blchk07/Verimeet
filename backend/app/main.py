@@ -1,8 +1,11 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import (
+    admin,
     analytics,
     audio,
     auth,
@@ -22,6 +25,15 @@ from app.core.exceptions import AppError
 from app.core.i18n import resolve_locale, t
 
 
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    if settings.bootstrap_admin_email and settings.bootstrap_admin_password:
+        from app.cli import seed_admin
+
+        seed_admin(settings.bootstrap_admin_email, settings.bootstrap_admin_password)
+    yield
+
+
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
     application = FastAPI(
@@ -31,6 +43,7 @@ def create_app() -> FastAPI:
             "REST API серверної частини програмної системи «VeriMeet» "
             "для перетворення записів зустрічей на перевірювані знання та завдання."
         ),
+        lifespan=_lifespan,
     )
 
     cors_origins = settings.cors_origins_list
@@ -69,6 +82,7 @@ def create_app() -> FastAPI:
     application.include_router(markers.router, prefix=prefix)
     application.include_router(processing.router, prefix=prefix)
     application.include_router(analytics.router, prefix=prefix)
+    application.include_router(admin.router, prefix=prefix)
 
     return application
 

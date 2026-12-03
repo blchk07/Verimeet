@@ -98,6 +98,32 @@ def delete_device(db: Session, device: IoTDevice) -> None:
         raise AppError("db_error", status_code=500) from exc
 
 
+def rotate_device_token(
+    db: Session, device: IoTDevice, actor_user: User
+) -> tuple[IoTDevice, str]:
+    """Rotate the authentication token of an IoT device and record an audit trail entry."""
+    raw_token, token_hash = generate_device_token()
+    device.token_hash = token_hash
+    try:
+        db.add(device)
+        db.add(
+            AuditLog(
+                user_id=actor_user.id,
+                device_id=device.id,
+                action="device.token_rotate",
+                entity_type="iot_device",
+                entity_id=device.id,
+                details={"hardware_id": device.hardware_id},
+            )
+        )
+        db.commit()
+        db.refresh(device)
+        return device, raw_token
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise AppError("db_error", status_code=500) from exc
+
+
 def record_heartbeat(
     db: Session, device: IoTDevice, data: DeviceHeartbeatRequest
 ) -> IoTDevice:

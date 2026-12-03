@@ -38,6 +38,12 @@ class IoTDeviceCreatedResponse(IoTDeviceResponse):
     device_token: str
 
 
+class DeviceTokenRotateResponse(BaseModel):
+    device_id: uuid.UUID
+    hardware_id: str
+    device_token: str
+
+
 class DeviceHeartbeatRequest(BaseModel):
     storage_free_mb: int = Field(ge=0)
     is_recording: bool
