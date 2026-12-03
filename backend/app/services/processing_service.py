@@ -202,6 +202,13 @@ def process_meeting(
 
         # 6. MF-5: Task extraction & Formula (2.2) priority calculation
         if options.extract_tasks:
+            db.execute(
+                delete(Task).where(
+                    Task.meeting_id == meeting.id,
+                    Task.status == "pending_approval",
+                    Task.assignee_id.is_(None),
+                )
+            )
             extracted_tasks = llm.extract_tasks(
                 seg_inputs,
                 marker_inputs,

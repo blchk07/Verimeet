@@ -424,7 +424,10 @@ class GeminiLLMProvider:
     def _generate(
         self, prompt: str, *, temperature: float = 0.15, json_mode: bool = False
     ) -> str:
-        gen_cfg: dict[str, Any] = {"temperature": temperature}
+        gen_cfg: dict[str, Any] = {
+            "temperature": temperature,
+            "maxOutputTokens": 2048,
+        }
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
         payload = {
@@ -448,7 +451,14 @@ class GeminiLLMProvider:
                     )
                     resp.raise_for_status()
                     candidates = resp.json().get("candidates", [])
-                    text = candidates[0]["content"]["parts"][0]["text"].strip()
+                    parts = candidates[0]["content"]["parts"]
+                    text = "".join(
+                        p["text"]
+                        for p in parts
+                        if isinstance(p, dict) and "text" in p and not p.get("thought")
+                    ).strip()
+                    if not text:
+                        raise ValueError("empty_gemini_response")
                     self.model_name = candidate
                     return text
                 except httpx.HTTPStatusError as exc:

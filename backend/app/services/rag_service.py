@@ -20,6 +20,8 @@ from app.schemas.knowledge import (
 from app.services import embedding_service, llm_service, meeting_service, settings_service
 
 _TIMECODE_RE = re.compile(r"\[\d{2}:\d{2}\]")
+# PostgreSQL ts_rank returns 1e-20 as a non-zero floor for non-matching rows.
+_MIN_FTS_RANK = 1e-6
 
 
 def semantic_search(
@@ -78,7 +80,8 @@ def semantic_search(
     for seg, meeting_title, _dist, fts_rank in rows:
         vec = [float(x) for x in seg.embedding] if seg.embedding is not None else []
         cos_sim = embedding_service.cosine_similarity(q_vec, vec)
-        fts_val = float(fts_rank or 0.0)
+        raw_fts = float(fts_rank or 0.0)
+        fts_val = raw_fts if raw_fts > _MIN_FTS_RANK else 0.0
         if cos_sim < min_similarity and not (mode == "hybrid" and fts_val > 0.0):
             continue
 

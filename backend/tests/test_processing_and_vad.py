@@ -142,6 +142,25 @@ def test_wav_auto_metadata_vad_analyze_pipeline_and_analytics(
     assert overview.status_code == 200
     assert overview.json()["processed_meetings"] == 1
 
+    # Re-running pipeline is idempotent for unassigned draft tasks
+    reproc_resp = client.post(
+        f"/api/v1/meetings/{meeting_id}/process",
+        headers=headers,
+        json={"run_asr": False, "generate_summary": True, "extract_tasks": True},
+    )
+    assert reproc_resp.status_code == 200, reproc_resp.text
+    tasks_after = client.get(f"/api/v1/meetings/{meeting_id}/tasks", headers=headers).json()
+    assert len(tasks_after) == 1
+
+    # Markdown export uses localized Ukrainian second unit ('с')
+    md_resp = client.get(
+        f"/api/v1/meetings/{meeting_id}/export",
+        headers={**headers, "Accept-Language": "uk"},
+        params={"format": "markdown"},
+    )
+    assert md_resp.status_code == 200
+    assert "4.0 с" in md_resp.text
+
 
 def test_gemini_provider_retries_and_falls_back_on_503(monkeypatch) -> None:
     calls: list[str] = []

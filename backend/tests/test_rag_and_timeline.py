@@ -85,6 +85,18 @@ def test_semantic_search_rag_citations_and_rbac_isolation(client: TestClient) ->
     assert stranger_sem.status_code == 200
     assert stranger_sem.json() == []
 
+    # Unrelated segment with PostgreSQL ts_rank=1e-20 floor is excluded in hybrid mode
+    strict_sem = client.get(
+        "/api/v1/search/semantic",
+        headers=owner_headers,
+        params={"q": "шифрування HTTPS сертифікати", "mode": "hybrid", "min_similarity": 0.15},
+    )
+    assert strict_sem.status_code == 200
+    strict_hits = strict_sem.json()
+    assert len(strict_hits) == 1
+    assert strict_hits[0]["timecode"] == "[01:05]"
+    assert strict_hits[0]["fts_rank"] > 1e-6
+
     # Editing transcript segment updates its embedding automatically
     edit = client.patch(
         f"/api/v1/meetings/{meeting_id}/transcript/{seg0_id}",

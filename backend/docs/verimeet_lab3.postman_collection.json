@@ -23,6 +23,7 @@
     { "key": "marker_event_time", "value": "" },
     { "key": "meeting_ended_at", "value": "" },
     { "key": "task_due_date", "value": "" },
+    { "key": "first_segment_id", "value": "" },
     { "key": "task_id", "value": "" },
     { "key": "backup_id", "value": "" },
     { "key": "ca_cert_id", "value": "" },
@@ -44,11 +45,11 @@
                   "pm.test('API і PostgreSQL доступні (200)', function () { pm.response.to.have.status(200); });",
                   "const now = Date.now();",
                   "pm.collectionVariables.set('run_id', String(now).slice(-6));",
-                  "pm.collectionVariables.set('meeting_started_at', new Date(now - 600000).toISOString());",
-                  "pm.collectionVariables.set('pause_start', new Date(now - 540000).toISOString());",
-                  "pm.collectionVariables.set('pause_end', new Date(now - 510000).toISOString());",
-                  "pm.collectionVariables.set('marker_event_time', new Date(now - 465000).toISOString());",
-                  "pm.collectionVariables.set('meeting_ended_at', new Date(now - 420000).toISOString());",
+                  "pm.collectionVariables.set('meeting_started_at', new Date(now - 120000).toISOString());",
+                  "pm.collectionVariables.set('pause_start', new Date(now - 112000).toISOString());",
+                  "pm.collectionVariables.set('pause_end', new Date(now - 107000).toISOString());",
+                  "pm.collectionVariables.set('marker_event_time', new Date(now - 97000).toISOString());",
+                  "pm.collectionVariables.set('meeting_ended_at', new Date(now - 79000).toISOString());",
                   "pm.collectionVariables.set('task_due_date', new Date(now + 86400000).toISOString());"
                 ]
               }
@@ -417,7 +418,7 @@
           }
         },
         {
-          "name": "02.8 Додавання мітки важливого моменту без offset_sec (135с сирого часу)",
+          "name": "02.8 Додавання мітки важливого моменту без offset_sec (23с сирого часу)",
           "event": [
             {
               "listen": "test",
@@ -425,7 +426,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Мітку створено (201)', function () { pm.response.to.have.status(201); });",
-                  "pm.test('Початковий offset_sec = 135с', function () { pm.expect(pm.response.json().offset_sec).to.eql(135); });"
+                  "pm.test('Початковий offset_sec = 23с', function () { pm.expect(pm.response.json().offset_sec).to.eql(23); });"
                 ]
               }
             }
@@ -444,7 +445,7 @@
           }
         },
         {
-          "name": "02.9 Завершення сесії RPi з паузою 30с -> ресинхронізація міток (Формула 2.4)",
+          "name": "02.9 Завершення сесії RPi з паузою 5с -> ресинхронізація міток (Формула 2.4)",
           "event": [
             {
               "listen": "test",
@@ -471,7 +472,7 @@
           }
         },
         {
-          "name": "02.10 Хронологія зустрічі (мітка змістилася з 135с на 105с [01:45])",
+          "name": "02.10 Хронологія зустрічі (мітка змістилася з 23с на 18с [00:18])",
           "event": [
             {
               "listen": "test",
@@ -479,11 +480,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Хронологію отримано (200)', function () { pm.response.to.have.status(200); });",
-                  "pm.test('Зміщення мітки скориговано за формулою 2.4 на 105с', function () {",
+                  "pm.test('Зміщення мітки скориговано за формулою 2.4 на 18с [00:18]', function () {",
                   "  const body = pm.response.json();",
-                  "  pm.expect(body.total_pause_sec).to.eql(30);",
-                  "  pm.expect(body.markers[0].offset_sec).to.eql(105);",
-                  "  pm.expect(body.markers[0].timecode).to.eql('[01:45]');",
+                  "  pm.expect(body.total_pause_sec).to.eql(5);",
+                  "  pm.expect(body.markers[0].offset_sec).to.eql(18);",
+                  "  pm.expect(body.markers[0].timecode).to.eql('[00:18]');",
                   "});"
                 ]
               }
@@ -544,7 +545,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Стенограму отримано (200)', function () { pm.response.to.have.status(200); });",
-                  "pm.test('Є розпізнані репліки з таймкодами', function () { pm.expect(pm.response.json().length).to.be.at.least(2); });"
+                  "const body = pm.response.json();",
+                  "pm.test('Є розпізнані репліки з таймкодами', function () { pm.expect(body.length).to.be.at.least(2); });",
+                  "if (body.length > 0) { pm.collectionVariables.set('first_segment_id', body[0].id); }"
                 ]
               }
             }
@@ -553,6 +556,37 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{organizer_token}}" }],
             "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/transcript"
+          }
+        },
+        {
+          "name": "03.2a Редагування репліки та призначення мовця (CN-3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Репліку відредаговано (200)', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Позначено is_edited та вказано мовця', function () {",
+                  "  pm.expect(body.is_edited).to.eql(true);",
+                  "  pm.expect(body.speaker_label).to.eql('Ґанок Олександр');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{organizer_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"speaker_label\": \"Ґанок Олександр\",\n  \"text\": \"Всім привіт, починаємо робочу синхронізацію проєкту VeriMeet.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/transcript/{{first_segment_id}}"
           }
         },
         {
@@ -584,7 +618,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Завдання отримано (200)', function () { pm.response.to.have.status(200); });",
-                  "pm.test('ШІ виділив щонайменше 1 завдання', function () { pm.expect(pm.response.json().length).to.be.at.least(1); });"
+                  "const body = pm.response.json();",
+                  "pm.test('ШІ виділив щонайменше 1 завдання з привʼязаною міткою', function () {",
+                  "  pm.expect(body.length).to.be.at.least(1);",
+                  "  pm.expect(body[0].has_important_marker).to.eql(true);",
+                  "});",
+                  "if (body.length > 0) { pm.collectionVariables.set('task_id', body[0].id); }"
                 ]
               }
             }
@@ -596,32 +635,35 @@
           }
         },
         {
-          "name": "03.5 Призначення завдання виконавцю з дедлайном -> Формула 2.2",
+          "name": "03.5 Призначення ШІ-завдання виконавцю з дедлайном -> Формула 2.2",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Завдання створено з авто-пріоритетом (201)', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Завдання оновлено з авто-пріоритетом (200)', function () { pm.response.to.have.status(200); });",
                   "const body = pm.response.json();",
-                  "pm.collectionVariables.set('task_id', body.id);",
-                  "pm.test('Пріоритет S обчислено автоматично > 0.7', function () { pm.expect(body.priority_score).to.be.above(0.7); });"
+                  "pm.test('Виконавця призначено, мітка активна, пріоритет S > 0.7', function () {",
+                  "  pm.expect(body.assignee_id).to.eql(pm.collectionVariables.get('participant_id'));",
+                  "  pm.expect(body.has_important_marker).to.eql(true);",
+                  "  pm.expect(body.priority_score).to.be.above(0.7);",
+                  "});"
                 ]
               }
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               { "key": "Authorization", "value": "Bearer {{organizer_token}}" },
               { "key": "Content-Type", "value": "application/json" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"assignee_id\": \"{{participant_id}}\",\n  \"title\": \"Налаштувати X.509 сертифікати безпеки та SHA-256\",\n  \"source_quote\": \"Потрібно до п'ятниці налаштувати X.509 сертифікати безпеки та перевірити контрольну суму SHA-256.\",\n  \"start_sec\": 13.0,\n  \"end_sec\": 24.0,\n  \"due_date\": \"{{task_due_date}}\",\n  \"semantic_importance\": 0.9,\n  \"has_important_marker\": true\n}"
+              "raw": "{\n  \"assignee_id\": \"{{participant_id}}\",\n  \"title\": \"Налаштувати X.509 сертифікати безпеки та SHA-256\",\n  \"due_date\": \"{{task_due_date}}\"\n}"
             },
-            "url": "{{base_url}}/api/v1/meetings/{{meeting_id}}/tasks"
+            "url": "{{base_url}}/api/v1/tasks/{{task_id}}"
           }
         },
         {
@@ -676,7 +718,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Семантичний пошук успішний (200)', function () { pm.response.to.have.status(200); });",
-                  "pm.test('Знайдено релевантні репліки', function () { pm.expect(pm.response.json().length).to.be.at.least(1); });"
+                  "const body = pm.response.json();",
+                  "pm.test('Знайдено тільки релевантні репліки (без шуму)', function () {",
+                  "  pm.expect(body.length).to.be.within(1, 3);",
+                  "  pm.expect(body[0].timecode).to.eql('[00:05]');",
+                  "});"
                 ]
               }
             }
@@ -705,9 +751,10 @@
                 "exec": [
                   "pm.test('RAG-відповідь сформовано (200)', function () { pm.response.to.have.status(200); });",
                   "const body = pm.response.json();",
-                  "pm.test('Відповідь Gemini перевірена таймкодами (grounded=true)', function () {",
+                  "pm.test('Відповідь Gemini перевірена таймкодами і не містить нерелевантних цитат', function () {",
                   "  pm.expect(body.grounded).to.eql(true);",
-                  "  pm.expect(body.citations.length).to.be.at.least(1);",
+                  "  pm.expect(body.citations.length).to.be.within(1, 3);",
+                  "  pm.expect(body.answer).to.include('[00:05]');",
                   "});"
                 ]
               }
@@ -787,7 +834,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Markdown протокол згенеровано (200)', function () { pm.response.to.have.status(200); });",
-                  "pm.test('Заголовок Протокол зустрічі присутній', function () { pm.expect(pm.response.text()).to.include('Протокол зустрічі'); });"
+                  "const md = pm.response.text();",
+                  "pm.test('Протокол локалізований українською та містить мітку [00:18]', function () {",
+                  "  pm.expect(md).to.include('Протокол зустрічі');",
+                  "  pm.expect(md).to.include('36.1 с');",
+                  "  pm.expect(md).to.include('[00:18]');",
+                  "});"
                 ]
               }
             }
