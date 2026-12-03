@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     llm_provider: str = "extractive"
     llm_api_key: str | None = None
     llm_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gemini-flash-lite-latest"
+    llm_model: str = "gemini-3.5-flash-lite"
     llm_timeout_sec: float = 45.0
 
     bootstrap_admin_email: str | None = None

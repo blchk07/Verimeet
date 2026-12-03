@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -12,6 +14,15 @@ from app.core.config import settings
 from app.core.exceptions import AppError
 from app.core.i18n import format_timecode
 from app.services.embedding_service import LocalHashedTfidfEmbedder, cosine_similarity
+
+logger = logging.getLogger(__name__)
+
+_GEMINI_RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
+_GEMINI_DEFAULT_FALLBACKS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-flash-lite-latest",
+)
 
 _DECISION_CUES = (
     "вирішили",
@@ -390,35 +401,99 @@ def _parse_tasks_json(raw_text: str) -> list[ExtractedTask]:
 class GeminiLLMProvider:
     """Google Gemini REST API client with low-temperature grounded generation."""
 
-    def __init__(self, api_key: str, model: str = "gemini-flash-lite-latest") -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gemini-3.5-flash-lite",
+        *,
+        fallback_models: tuple[str, ...] = _GEMINI_DEFAULT_FALLBACKS,
+        max_retries_per_model: int = 2,
+    ) -> None:
         self.api_key = api_key
         self.model_name = model
+        self.fallback_models = fallback_models
+        self.max_retries_per_model = max(1, max_retries_per_model)
+
+    def _candidate_models(self) -> list[str]:
+        candidates = [self.model_name]
+        for fallback in self.fallback_models:
+            if fallback not in candidates:
+                candidates.append(fallback)
+        return candidates
 
     def _generate(
         self, prompt: str, *, temperature: float = 0.15, json_mode: bool = False
     ) -> str:
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model_name}:generateContent"
-        )
         gen_cfg: dict[str, Any] = {"temperature": temperature}
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
-        try:
-            resp = httpx.post(
-                url,
-                params={"key": self.api_key},
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": gen_cfg,
-                },
-                timeout=settings.llm_timeout_sec,
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": gen_cfg,
+        }
+
+        last_exc: Exception | None = None
+        for candidate in self._candidate_models():
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{candidate}:generateContent"
             )
-            resp.raise_for_status()
-            candidates = resp.json().get("candidates", [])
-            return candidates[0]["content"]["parts"][0]["text"].strip()
-        except (httpx.HTTPError, IndexError, KeyError, ValueError) as exc:
-            raise AppError("provider_error", status_code=502) from exc
+            for attempt in range(1, self.max_retries_per_model + 1):
+                try:
+                    resp = httpx.post(
+                        url,
+                        params={"key": self.api_key},
+                        json=payload,
+                        timeout=settings.llm_timeout_sec,
+                    )
+                    resp.raise_for_status()
+                    candidates = resp.json().get("candidates", [])
+                    text = candidates[0]["content"]["parts"][0]["text"].strip()
+                    self.model_name = candidate
+                    return text
+                except httpx.HTTPStatusError as exc:
+                    last_exc = exc
+                    status = exc.response.status_code
+                    logger.warning(
+                        "Gemini model %s returned HTTP %s (attempt %d/%d): %s",
+                        candidate,
+                        status,
+                        attempt,
+                        self.max_retries_per_model,
+                        exc.response.text[:300],
+                    )
+                    if status in _GEMINI_RETRYABLE_STATUSES:
+                        if attempt < self.max_retries_per_model:
+                            time.sleep(0.8 * attempt)
+                            continue
+                        break
+                    if status == 404:
+                        break
+                    raise AppError("provider_error", status_code=502) from exc
+                except (httpx.TimeoutException, httpx.TransportError) as exc:
+                    last_exc = exc
+                    logger.warning(
+                        "Gemini model %s network/timeout error (attempt %d/%d): %s",
+                        candidate,
+                        attempt,
+                        self.max_retries_per_model,
+                        exc,
+                    )
+                    if attempt < self.max_retries_per_model:
+                        time.sleep(0.8 * attempt)
+                        continue
+                    break
+                except (IndexError, KeyError, ValueError) as exc:
+                    last_exc = exc
+                    logger.warning(
+                        "Gemini model %s returned unexpected payload: %s",
+                        candidate,
+                        exc,
+                    )
+                    break
+
+        logger.error("All Gemini models failed for request; last error: %s", last_exc)
+        raise AppError("provider_error", status_code=502) from last_exc
 
     def answer_rag_question(
         self,
@@ -517,6 +592,11 @@ class OpenAICompatibleLLMProvider:
             resp.raise_for_status()
             return resp.json()["choices"][0]["message"]["content"].strip()
         except (httpx.HTTPError, IndexError, KeyError, ValueError) as exc:
+            logger.warning(
+                "OpenAI-compatible model %s failed: %s",
+                self.model_name,
+                exc,
+            )
             raise AppError("provider_error", status_code=502) from exc
 
     def answer_rag_question(

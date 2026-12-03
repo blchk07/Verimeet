@@ -1,13 +1,15 @@
 import hashlib
 import io
 import math
+import time
 import wave
 
+import httpx
 import numpy as np
 from fastapi.testclient import TestClient
 
 from app.services.asr_service import TranscribedSegment
-from app.services import processing_service
+from app.services import llm_service, processing_service
 from tests.conftest import register_and_login
 
 
@@ -139,3 +141,56 @@ def test_wav_auto_metadata_vad_analyze_pipeline_and_analytics(
     overview = client.get("/api/v1/analytics/overview", headers=headers)
     assert overview.status_code == 200
     assert overview.json()["processed_meetings"] == 1
+
+
+def test_gemini_provider_retries_and_falls_back_on_503(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def fake_post(url: str, **kwargs) -> httpx.Response:
+        calls.append(url)
+        request = httpx.Request("POST", url)
+        if "gemini-flash-lite-latest" in url:
+            return httpx.Response(
+                503,
+                json={"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}},
+                request=request,
+            )
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '[{"section_type":"decision","content":"Ок","start_sec":0.0,"end_sec":5.0}]'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+            request=request,
+        )
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(time, "sleep", lambda _sec: None)
+
+    provider = llm_service.GeminiLLMProvider(
+        api_key="test",
+        model="gemini-flash-lite-latest",
+    )
+    items = provider.generate_summary(
+        [llm_service.TranscriptInputSegment(start_sec=0.0, end_sec=5.0, text="Ок")],
+        [],
+        language="uk",
+    )
+
+    assert len(items) == 1
+    assert items[0].section_type == "decision"
+    assert items[0].content == "Ок"
+    assert provider.model_name == "gemini-3.5-flash-lite"
+    assert len(calls) == 3
+    assert "gemini-flash-lite-latest" in calls[0]
+    assert "gemini-flash-lite-latest" in calls[1]
+    assert "gemini-3.5-flash-lite" in calls[2]

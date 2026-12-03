@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -22,6 +24,8 @@ from app.services import (
     settings_service,
     timeline_service,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def process_meeting(
@@ -254,9 +258,15 @@ def process_meeting(
             )
         )
         db.commit()
-    except AppError:
+    except AppError as exc:
         db.rollback()
-        if meeting.status == "transcribing":
+        logger.warning(
+            "Meeting %s processing failed with AppError(%s): %s",
+            meeting.id,
+            exc.error_code,
+            exc.__cause__ or exc,
+        )
+        if exc.error_code != "no_transcript_available":
             try:
                 meeting.status = "failed"
                 db.add(meeting)
@@ -266,6 +276,7 @@ def process_meeting(
         raise
     except Exception as exc:
         db.rollback()
+        logger.exception("Meeting %s processing failed unexpectedly", meeting.id)
         try:
             meeting.status = "failed"
             db.add(meeting)
