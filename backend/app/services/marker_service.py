@@ -20,7 +20,24 @@ def create_moment_marker(
     user_id: uuid.UUID,
     data: MarkerCreate,
 ) -> MeetingMarker:
-    """Create a timestamped important moment bookmark anchored to meeting time offset."""
+    """Create a timestamped important moment bookmark idempotently (safe for IoT retries)."""
+    normalized_label = data.label.strip() if data.label else None
+    label_filter = (
+        MeetingMarker.label == normalized_label
+        if normalized_label is not None
+        else MeetingMarker.label.is_(None)
+    )
+    existing = db.scalar(
+        select(MeetingMarker).where(
+            MeetingMarker.meeting_id == meeting.id,
+            MeetingMarker.marker_type == "important_moment",
+            MeetingMarker.event_time_utc == data.event_time_utc,
+            label_filter,
+        )
+    )
+    if existing is not None:
+        return existing
+
     resolved_offset = timeline_service.resolve_marker_offset(
         db, meeting, data.event_time_utc, data.offset_sec
     )
@@ -30,7 +47,7 @@ def create_moment_marker(
         marker_type="important_moment",
         event_time_utc=data.event_time_utc,
         offset_sec=resolved_offset,
-        label=data.label.strip() if data.label else None,
+        label=normalized_label,
     )
     try:
         db.add(marker)

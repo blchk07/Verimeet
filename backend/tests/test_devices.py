@@ -120,3 +120,47 @@ def test_device_registration_heartbeat_and_offline_session_idempotency(client: T
     assert pauses.status_code == 200
     assert len(pauses.json()) == 1
     assert pauses.json()[0]["duration_sec"] == 120.0
+
+    # IoT device can sync an important_moment marker idempotently via X-Device-Token
+    marker_time = started_at + timedelta(minutes=15)
+    marker_payload = {
+        "event_time_utc": marker_time.isoformat(),
+        "label": "Важливий момент з RPi",
+    }
+    first_marker = client.post(
+        f"/api/v1/meetings/{meeting_id}/markers",
+        headers=dev_headers,
+        json=marker_payload,
+    )
+    assert first_marker.status_code == 201, first_marker.text
+    marker_id = first_marker.json()["id"]
+    # Pause [10m..12m] = 120s subtracted from 15m (900s) -> 780s ([13:00])
+    assert first_marker.json()["offset_sec"] == 780.0
+    assert first_marker.json()["timecode"] == "[13:00]"
+
+    retry_marker = client.post(
+        f"/api/v1/meetings/{meeting_id}/markers",
+        headers=dev_headers,
+        json=marker_payload,
+    )
+    assert retry_marker.status_code == 201, retry_marker.text
+    assert retry_marker.json()["id"] == marker_id
+
+    markers_list = client.get(f"/api/v1/meetings/{meeting_id}/markers", headers=auth_headers)
+    assert markers_list.status_code == 200
+    assert len(markers_list.json()) == 1
+
+    # Another IoT device cannot post markers to someone else's meeting session
+    other_dev = client.post(
+        "/api/v1/devices",
+        headers=auth_headers,
+        json={"name": "RPi Zero 2 W #2", "hardware_id": "rpi-z2w-002", "firmware_version": "1.0.0"},
+    )
+    assert other_dev.status_code == 201
+    other_dev_headers = {"X-Device-Token": other_dev.json()["device_token"]}
+    denied_marker = client.post(
+        f"/api/v1/meetings/{meeting_id}/markers",
+        headers=other_dev_headers,
+        json={"event_time_utc": marker_time.isoformat(), "label": "Foreign device"},
+    )
+    assert denied_marker.status_code == 403

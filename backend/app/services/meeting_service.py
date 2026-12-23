@@ -10,6 +10,7 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    UnauthorizedError,
 )
 from app.core.i18n import locale_sort_key
 from app.models.device import IoTDevice
@@ -64,7 +65,8 @@ def get_meeting_for_actor(
     if user is not None:
         return get_meeting_checked(db, meeting_id, user, require_edit=require_edit)
 
-    assert device is not None
+    if device is None:
+        raise UnauthorizedError("invalid_device_token")
     meeting = db.get(Meeting, meeting_id)
     if meeting is None:
         raise NotFoundError("meeting_not_found")

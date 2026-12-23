@@ -2,10 +2,9 @@ import uuid
 
 from fastapi import UploadFile
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.exceptions import (
     AppError,
     BadRequestError,
@@ -113,6 +112,10 @@ def upload_audio_file(
         db.commit()
         db.refresh(audio)
         return audio
+    except IntegrityError as exc:
+        db.rollback()
+        storage.delete_file(stored.storage_key)
+        raise ConflictError("audio_chunk_exists") from exc
     except SQLAlchemyError as exc:
         db.rollback()
         storage.delete_file(stored.storage_key)

@@ -104,7 +104,8 @@ def _load_ca_material(
     ca_key_bytes = storage.read_bytes(f"certs/ca_private_{ca_row.serial_number}.key")
     ca_cert = x509.load_pem_x509_certificate(ca_cert_bytes)
     ca_key = serialization.load_pem_private_key(ca_key_bytes, password=None)
-    assert isinstance(ca_key, rsa.RSAPrivateKey)
+    if not isinstance(ca_key, rsa.RSAPrivateKey):
+        raise AppError("storage_error", status_code=500)
     return ca_row, ca_cert, ca_key
 
 

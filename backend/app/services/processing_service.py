@@ -270,10 +270,10 @@ def process_meeting(
         logger.warning(
             "Meeting %s processing failed with AppError(%s): %s",
             meeting.id,
-            exc.error_code,
+            exc.message_key,
             exc.__cause__ or exc,
         )
-        if exc.error_code != "no_transcript_available":
+        if exc.message_key != "no_transcript_available":
             try:
                 meeting.status = "failed"
                 db.add(meeting)

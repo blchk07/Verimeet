@@ -8,6 +8,7 @@ import httpx
 import numpy as np
 from fastapi.testclient import TestClient
 
+from app.core.exceptions import AppError
 from app.services.asr_service import TranscribedSegment
 from app.services import llm_service, processing_service
 from tests.conftest import register_and_login
@@ -213,3 +214,63 @@ def test_gemini_provider_retries_and_falls_back_on_503(monkeypatch) -> None:
     assert "gemini-flash-lite-latest" in calls[0]
     assert "gemini-flash-lite-latest" in calls[1]
     assert "gemini-3.5-flash-lite" in calls[2]
+
+
+def test_process_meeting_handles_provider_app_error_cleanly(
+    client: TestClient, monkeypatch
+) -> None:
+    _, token = register_and_login(client, email="err@nure.ua", locale="uk")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    meeting = client.post(
+        "/api/v1/meetings",
+        headers=headers,
+        json={"title": "Provider failure check", "language": "uk"},
+    ).json()
+    meeting_id = meeting["id"]
+
+    # Seed transcript segment so processing reaches the LLM stage
+    seg_resp = client.post(
+        f"/api/v1/meetings/{meeting_id}/transcript",
+        headers=headers,
+        json={
+            "segments": [
+                {
+                    "segment_index": 0,
+                    "speaker_label": "Олег",
+                    "start_sec": 0.0,
+                    "end_sec": 3.0,
+                    "text": "Потрібно перевірити обробку помилок провайдера.",
+                }
+            ]
+        },
+    )
+    assert seg_resp.status_code == 201
+
+    class _FailingLLMProvider:
+        model_name = "failing-llm"
+
+        def generate_summary(self, *args, **kwargs):
+            raise AppError("provider_error", status_code=502)
+
+        def extract_tasks(self, *args, **kwargs):
+            return []
+
+        def answer_rag_question(self, *args, **kwargs):
+            raise AppError("provider_error", status_code=502)
+
+    monkeypatch.setattr(
+        processing_service.llm_service, "get_llm_provider", lambda: _FailingLLMProvider()
+    )
+
+    resp = client.post(
+        f"/api/v1/meetings/{meeting_id}/process",
+        headers=headers,
+        json={"run_asr": False, "generate_summary": True, "extract_tasks": False},
+    )
+    assert resp.status_code == 502
+    assert resp.json()["error_code"] == "provider_error"
+
+    after = client.get(f"/api/v1/meetings/{meeting_id}", headers=headers)
+    assert after.status_code == 200
+    assert after.json()["status"] == "failed"
