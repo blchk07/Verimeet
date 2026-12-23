@@ -11,8 +11,8 @@
         "tags": [
           "health"
         ],
-        "summary": "Health Check",
-        "description": "Verify API availability and PostgreSQL connectivity.",
+        "summary": "Перевірка стану сервера",
+        "description": "Перевіряє доступність API та з’єднання з базою даних PostgreSQL.",
         "operationId": "health_check_api_v1_health_get",
         "responses": {
           "200": {
@@ -37,8 +37,8 @@
         "tags": [
           "auth"
         ],
-        "summary": "Register",
-        "description": "Register a new user account.",
+        "summary": "Реєстрація нового користувача",
+        "description": "Створює обліковий запис (для прив’язки IoT-пристроїв вкажіть role='organizer').",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -79,8 +79,8 @@
         "tags": [
           "auth"
         ],
-        "summary": "Login",
-        "description": "Authenticate user via OAuth2 password form (email as username) and issue JWT.",
+        "summary": "Вхід та отримання JWT-токена",
+        "description": "Автентифікація за формою OAuth2 (у поле username вводьте ваш email). Повертає Bearer JWT.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -121,8 +121,8 @@
         "tags": [
           "users"
         ],
-        "summary": "Read Me",
-        "description": "Return profile of the currently authenticated user.",
+        "summary": "Мій профіль",
+        "description": "Повертає дані поточного авторизованого користувача.",
         "operationId": "read_me_api_v1_users_me_get",
         "responses": {
           "200": {
@@ -146,8 +146,8 @@
         "tags": [
           "users"
         ],
-        "summary": "Update Me",
-        "description": "Update profile name or i18n preferences (locale, timezone, unit_system).",
+        "summary": "Оновити профіль і локалізацію",
+        "description": "Оновлює ім’я, мову (uk/en), часовий пояс (IANA) або систему одиниць (metric/imperial).",
         "operationId": "update_me_api_v1_users_me_patch",
         "requestBody": {
           "content": {
@@ -193,8 +193,8 @@
         "tags": [
           "users"
         ],
-        "summary": "Export My Gdpr Data",
-        "description": "Export all personal data held for the authenticated user (GDPR data portability).",
+        "summary": "Експорт моїх даних (GDPR)",
+        "description": "Повертає всі персональні дані поточного користувача (право на переносимість даних за GDPR).",
         "operationId": "export_my_gdpr_data_api_v1_users_me_export_get",
         "responses": {
           "200": {
@@ -222,8 +222,8 @@
         "tags": [
           "users"
         ],
-        "summary": "List Users",
-        "description": "List registered users (restricted to organizers and administrators).",
+        "summary": "Список користувачів",
+        "description": "Повертає зареєстрованих користувачів (доступно лише ролям organizer і admin).",
         "operationId": "list_users_api_v1_users_get",
         "security": [
           {
@@ -239,9 +239,11 @@
               "type": "integer",
               "maximum": 100,
               "minimum": 1,
+              "description": "Максимум записів у відповіді.",
               "default": 50,
               "title": "Limit"
-            }
+            },
+            "description": "Максимум записів у відповіді."
           },
           {
             "name": "offset",
@@ -250,9 +252,11 @@
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "description": "Зсув для пагінації.",
               "default": 0,
               "title": "Offset"
-            }
+            },
+            "description": "Зсув для пагінації."
           }
         ],
         "responses": {
@@ -288,8 +292,8 @@
         "tags": [
           "iot-devices"
         ],
-        "summary": "List Devices",
-        "description": "List IoT devices belonging to the current user (or all for admin).",
+        "summary": "Список моїх IoT-пристроїв",
+        "description": "Повертає пристрої поточного користувача (або всі — для адміністратора).",
         "operationId": "list_devices_api_v1_devices_get",
         "responses": {
           "200": {
@@ -317,8 +321,8 @@
         "tags": [
           "iot-devices"
         ],
-        "summary": "Register Device",
-        "description": "Register a new Raspberry Pi Zero 2 W device and return its one-time token.",
+        "summary": "Зареєструвати IoT-пристрій",
+        "description": "Реєструє нову плату Raspberry Pi Zero 2 W та один раз повертає її device_token (у БД зберігається лише SHA-256 хеш).",
         "operationId": "register_device_api_v1_devices_post",
         "requestBody": {
           "content": {
@@ -364,7 +368,7 @@
         "tags": [
           "iot-devices"
         ],
-        "summary": "Get Device",
+        "summary": "Стан конкретного пристрою",
         "operationId": "get_device_api_v1_devices__device_id__get",
         "security": [
           {
@@ -410,7 +414,7 @@
         "tags": [
           "iot-devices"
         ],
-        "summary": "Update Device",
+        "summary": "Оновити параметри пристрою",
         "operationId": "update_device_api_v1_devices__device_id__patch",
         "security": [
           {
@@ -466,7 +470,7 @@
         "tags": [
           "iot-devices"
         ],
-        "summary": "Delete Device",
+        "summary": "Видалити пристрій",
         "operationId": "delete_device_api_v1_devices__device_id__delete",
         "security": [
           {
@@ -507,8 +511,8 @@
         "tags": [
           "iot-devices"
         ],
-        "summary": "Rotate Device Token",
-        "description": "Issue a new X-Device-Token for a Raspberry Pi Zero 2 W and invalidate the old one.",
+        "summary": "Перевипустити токен пристрою",
+        "description": "Генерує новий X-Device-Token і миттєво анулює старий (при втраті або передачі пристрою).",
         "operationId": "rotate_device_token_api_v1_devices__device_id__rotate_token_post",
         "security": [
           {
@@ -556,8 +560,8 @@
         "tags": [
           "iot-device-agent"
         ],
-        "summary": "Device Heartbeat",
-        "description": "Update IoT device MicroSD free space and recording LED status.",
+        "summary": "Сигнал активності (Heartbeat)",
+        "description": "Оновлює вільне місце на MicroSD та стан світлодіода запису (викликає сам IoT-клієнт).",
         "operationId": "device_heartbeat_api_v1_device_heartbeat_post",
         "parameters": [
           {
@@ -616,8 +620,8 @@
         "tags": [
           "iot-device-agent"
         ],
-        "summary": "Start Device Session",
-        "description": "Idempotently register an offline/live IoT recording session with mandatory consent.",
+        "summary": "Реєстрація сесії запису з IoT",
+        "description": "Ідемпотентно створює зустріч та запис згоди (LE-1) для сесії з Raspberry Pi.",
         "operationId": "start_device_session_api_v1_device_sessions_post",
         "parameters": [
           {
@@ -676,8 +680,8 @@
         "tags": [
           "iot-device-agent"
         ],
-        "summary": "Finish Device Session",
-        "description": "Close IoT recording session and persist pause intervals.",
+        "summary": "Завершити сесію запису та передати паузи",
+        "description": "Фіксує час завершення зустрічі та інтервали пауз для розрахунку таймкодів міток (ф. 2.4).",
         "operationId": "finish_device_session_api_v1_device_sessions__meeting_id__finish_post",
         "parameters": [
           {
@@ -746,7 +750,8 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Create Meeting",
+        "summary": "Створити зустріч",
+        "description": "Створює нову зустріч вручну (для запису з IoT-пристрою зустріч створюється автоматично).",
         "operationId": "create_meeting_api_v1_meetings_post",
         "security": [
           {
@@ -790,7 +795,8 @@
         "tags": [
           "meetings"
         ],
-        "summary": "List Meetings",
+        "summary": "Список доступних зустрічей",
+        "description": "Повертає зустрічі, до яких поточний користувач має доступ (власні або спільні).",
         "operationId": "list_meetings_api_v1_meetings_get",
         "security": [
           {
@@ -812,8 +818,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Пошук за назвою або описом зустрічі.",
               "title": "Q"
-            }
+            },
+            "description": "Пошук за назвою або описом зустрічі."
           },
           {
             "name": "status",
@@ -828,8 +836,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Фільтр за статусом (created, recording, uploaded, processed).",
               "title": "Status"
-            }
+            },
+            "description": "Фільтр за статусом (created, recording, uploaded, processed)."
           },
           {
             "name": "sort_by",
@@ -842,9 +852,11 @@
                 "title_desc"
               ],
               "type": "string",
+              "description": "Сортування (із урахуванням української абетки ґ, є, і, ї).",
               "default": "created_desc",
               "title": "Sort By"
-            }
+            },
+            "description": "Сортування (із урахуванням української абетки ґ, є, і, ї)."
           },
           {
             "name": "limit",
@@ -854,9 +866,11 @@
               "type": "integer",
               "maximum": 100,
               "minimum": 1,
+              "description": "Максимум записів.",
               "default": 50,
               "title": "Limit"
-            }
+            },
+            "description": "Максимум записів."
           },
           {
             "name": "offset",
@@ -865,9 +879,11 @@
             "schema": {
               "type": "integer",
               "minimum": 0,
+              "description": "Зсув для пагінації.",
               "default": 0,
               "title": "Offset"
-            }
+            },
+            "description": "Зсув для пагінації."
           }
         ],
         "responses": {
@@ -903,7 +919,7 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Get Meeting",
+        "summary": "Деталі зустрічі",
         "operationId": "get_meeting_api_v1_meetings__meeting_id__get",
         "security": [
           {
@@ -949,7 +965,7 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Update Meeting",
+        "summary": "Оновити назву або опис зустрічі",
         "operationId": "update_meeting_api_v1_meetings__meeting_id__patch",
         "security": [
           {
@@ -1005,8 +1021,8 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Delete Meeting",
-        "description": "Permanent GDPR-compliant meeting removal across DB tables and file storage.",
+        "summary": "Повне видалення зустрічі (GDPR)",
+        "description": "Безповоротно видаляє зустріч, транскрипт, завдання, мітки та аудіофайли з диска і БД.",
         "operationId": "delete_meeting_api_v1_meetings__meeting_id__delete",
         "security": [
           {
@@ -1047,7 +1063,7 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Add Participant",
+        "summary": "Додати учасника до зустрічі",
         "operationId": "add_participant_api_v1_meetings__meeting_id__participants_post",
         "security": [
           {
@@ -1103,7 +1119,7 @@
         "tags": [
           "meetings"
         ],
-        "summary": "List Participants",
+        "summary": "Список учасників зустрічі",
         "operationId": "list_participants_api_v1_meetings__meeting_id__participants_get",
         "security": [
           {
@@ -1155,7 +1171,7 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Remove Participant",
+        "summary": "Видалити учасника із зустрічі",
         "operationId": "remove_participant_api_v1_meetings__meeting_id__participants__user_id__delete",
         "security": [
           {
@@ -1206,8 +1222,8 @@
         "tags": [
           "meetings"
         ],
-        "summary": "List Pauses",
-        "description": "Return pause intervals recorded by the IoT device for timeline offset calculation.",
+        "summary": "Інтервали пауз запису",
+        "description": "Повертає інтервали пауз із IoT-пристрою, які віднімаються при обчисленні таймкодів міток (ф. 2.4).",
         "operationId": "list_pauses_api_v1_meetings__meeting_id__pauses_get",
         "security": [
           {
@@ -1259,8 +1275,8 @@
         "tags": [
           "meetings"
         ],
-        "summary": "Get Timeline",
-        "description": "Return pause-adjusted meeting timeline linking whiteboard photos to transcript segments (MF-7).",
+        "summary": "Таймлайн зустрічі з мітками й паузами",
+        "description": "Зведена хронологія зустрічі: репліки, паузи, мітки та фото дошки зі зміщенням за формулою 2.4.",
         "operationId": "get_timeline_api_v1_meetings__meeting_id__timeline_get",
         "security": [
           {
@@ -1308,8 +1324,8 @@
         "tags": [
           "consents"
         ],
-        "summary": "Record Consent",
-        "description": "Register explicit consent and active LED state for a meeting.",
+        "summary": "Зафіксувати згоду на запис",
+        "description": "Реєструє явну згоду учасників і підтвердження ввімкненого світлодіода (вимога LE-1).",
         "operationId": "record_consent_api_v1_meetings__meeting_id__consent_post",
         "security": [
           {
@@ -1381,8 +1397,8 @@
         "tags": [
           "consents"
         ],
-        "summary": "Read Consent",
-        "description": "Retrieve consent record for an accessible meeting.",
+        "summary": "Переглянути запис згоди",
+        "description": "Повертає збережене підтвердження згоди для доступної зустрічі.",
         "operationId": "read_consent_api_v1_meetings__meeting_id__consent_get",
         "security": [
           {
@@ -1430,8 +1446,8 @@
         "tags": [
           "audio"
         ],
-        "summary": "Upload Audio",
-        "description": "Upload audio file or chunk from user or Raspberry Pi Zero 2 W with SHA-256 verification.",
+        "summary": "Завантажити WAV-блок аудіо",
+        "description": "Приймає аудіоблок від користувача (JWT) або IoT-пристрою (X-Device-Token) із перевіркою SHA-256.",
         "operationId": "upload_audio_api_v1_meetings__meeting_id__audio_post",
         "security": [
           {
@@ -1462,8 +1478,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Очікуваний SHA-256 хеш файлу для перевірки цілісності.",
               "title": "X-Checksum-Sha256"
-            }
+            },
+            "description": "Очікуваний SHA-256 хеш файлу для перевірки цілісності."
           },
           {
             "name": "X-Device-Token",
@@ -1519,8 +1537,8 @@
         "tags": [
           "audio"
         ],
-        "summary": "List Audio",
-        "description": "List audio recordings associated with an accessible meeting.",
+        "summary": "Список аудіоблоків зустрічі",
+        "description": "Повертає всі завантажені аудіоблоки зустрічі за порядком chunk_index.",
         "operationId": "list_audio_api_v1_meetings__meeting_id__audio_get",
         "security": [
           {
@@ -1572,8 +1590,8 @@
         "tags": [
           "audio"
         ],
-        "summary": "Stream Audio",
-        "description": "Stream meeting audio with native HTTP Range (206 Partial Content) support.",
+        "summary": "Прослухати аудіоблок (HTTP Range)",
+        "description": "Потокова видача аудіо з підтримкою перемотування (206 Partial Content).",
         "operationId": "stream_audio_api_v1_meetings__meeting_id__audio__audio_id__stream_get",
         "security": [
           {
@@ -1629,8 +1647,8 @@
         "tags": [
           "audio"
         ],
-        "summary": "Analyze Audio",
-        "description": "Analyze uploaded WAV audio chunks using RMS Energy and adaptive VAD (MF-2).",
+        "summary": "Аналіз гучності та VAD (ф. 2.1)",
+        "description": "Розраховує E_RMS, фоновий шум, адаптивний поріг VAD та інтервали мовлення для завантажених WAV-блоків.",
         "operationId": "analyze_audio_api_v1_meetings__meeting_id__audio_analyze_post",
         "security": [
           {
@@ -1678,8 +1696,8 @@
         "tags": [
           "transcripts"
         ],
-        "summary": "Save Transcript",
-        "description": "Save or replace time-stamped transcript segments for a meeting.",
+        "summary": "Зберегти або замінити транскрипт",
+        "description": "Зберігає масив реплік із часовими мітками (замінює попередній транскрипт зустрічі).",
         "operationId": "save_transcript_api_v1_meetings__meeting_id__transcript_post",
         "security": [
           {
@@ -1739,8 +1757,8 @@
         "tags": [
           "transcripts"
         ],
-        "summary": "Get Transcript",
-        "description": "Retrieve ordered transcript segments with [MM:SS] timecodes.",
+        "summary": "Отримати транскрипт зустрічі",
+        "description": "Повертає впорядковані репліки зустрічі з таймкодами [MM:SS].",
         "operationId": "get_transcript_api_v1_meetings__meeting_id__transcript_get",
         "security": [
           {
@@ -1792,8 +1810,8 @@
         "tags": [
           "transcripts"
         ],
-        "summary": "Edit Segment",
-        "description": "Correct a transcript segment and mark is_edited=true.",
+        "summary": "Відредагувати репліку транскрипту",
+        "description": "Дозволяє виправити текст або мовця та позначає репліку як is_edited=true.",
         "operationId": "edit_segment_api_v1_meetings__meeting_id__transcript__segment_id__patch",
         "security": [
           {
@@ -1861,8 +1879,8 @@
         "tags": [
           "search"
         ],
-        "summary": "Search Archive",
-        "description": "Search accessible meeting transcripts using PostgreSQL full-text search.",
+        "summary": "Повнотекстовий пошук по транскриптах",
+        "description": "Шукає збіги у доступних користувачу зустрічах через повнотекстовий індекс PostgreSQL.",
         "operationId": "search_archive_api_v1_search_get",
         "security": [
           {
@@ -1878,8 +1896,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
+              "description": "Пошуковий запит (ключове слово або фраза).",
               "title": "Q"
-            }
+            },
+            "description": "Пошуковий запит (ключове слово або фраза)."
           },
           {
             "name": "limit",
@@ -1889,9 +1909,11 @@
               "type": "integer",
               "maximum": 50,
               "minimum": 1,
+              "description": "Максимум результатів.",
               "default": 20,
               "title": "Limit"
-            }
+            },
+            "description": "Максимум результатів."
           }
         ],
         "responses": {
@@ -1927,8 +1949,8 @@
         "tags": [
           "search"
         ],
-        "summary": "Reindex Meeting Embeddings",
-        "description": "Recompute 384-dim semantic embeddings for all transcript segments of a meeting.",
+        "summary": "Перебудувати векторний індекс (pgvector)",
+        "description": "Перераховує 384-вимірні семантичні ембединги для всіх реплік зустрічі.",
         "operationId": "reindex_meeting_embeddings_api_v1_meetings__meeting_id__reindex_post",
         "security": [
           {
@@ -1976,8 +1998,8 @@
         "tags": [
           "search"
         ],
-        "summary": "Semantic Search Archive",
-        "description": "Semantic and hybrid pgvector search across accessible transcripts (MF-6).",
+        "summary": "Семантичний та гібридний пошук (ф. 2.3)",
+        "description": "Шукає репліки за змістом у просторі ембедингів pgvector (формула 2.3).",
         "operationId": "semantic_search_archive_api_v1_search_semantic_get",
         "security": [
           {
@@ -1993,8 +2015,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 300,
+              "description": "Запит за змістом (пошук за косинусною схожістю).",
               "title": "Q"
-            }
+            },
+            "description": "Запит за змістом (пошук за косинусною схожістю)."
           },
           {
             "name": "meeting_id",
@@ -2010,8 +2034,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Необов’язково: фільтр за конкретною зустріччю.",
               "title": "Meeting Id"
-            }
+            },
+            "description": "Необов’язково: фільтр за конкретною зустріччю."
           },
           {
             "name": "mode",
@@ -2023,9 +2049,11 @@
                 "semantic"
               ],
               "type": "string",
+              "description": "hybrid — поєднує векторний і повнотекстовий пошук; semantic — лише вектори pgvector.",
               "default": "hybrid",
               "title": "Mode"
-            }
+            },
+            "description": "hybrid — поєднує векторний і повнотекстовий пошук; semantic — лише вектори pgvector."
           },
           {
             "name": "limit",
@@ -2035,9 +2063,11 @@
               "type": "integer",
               "maximum": 50,
               "minimum": 1,
+              "description": "Максимум результатів.",
               "default": 10,
               "title": "Limit"
-            }
+            },
+            "description": "Максимум результатів."
           },
           {
             "name": "min_similarity",
@@ -2047,9 +2077,11 @@
               "type": "number",
               "maximum": 1.0,
               "minimum": -1.0,
+              "description": "Мінімальний поріг косинусної схожості.",
               "default": 0.05,
               "title": "Min Similarity"
-            }
+            },
+            "description": "Мінімальний поріг косинусної схожості."
           }
         ],
         "responses": {
@@ -2085,8 +2117,8 @@
         "tags": [
           "search"
         ],
-        "summary": "Ask Rag Question",
-        "description": "Answer a question over meeting archives with verifiable [MM:SS] citations (MF-6).",
+        "summary": "Запитання до архіву зустрічей (RAG)",
+        "description": "Формує відповідь за знайденими репліками з точними цитатами та таймкодами [MM:SS].",
         "operationId": "ask_rag_question_api_v1_rag_ask_post",
         "requestBody": {
           "content": {
@@ -2132,8 +2164,8 @@
         "tags": [
           "summaries"
         ],
-        "summary": "Add Summary Items",
-        "description": "Save meeting summary statements with interval validation against audio duration.",
+        "summary": "Додати пункти підсумку",
+        "description": "Зберігає тези підсумку, перевіряючи, що часовий інтервал існує в межах аудіозапису.",
         "operationId": "add_summary_items_api_v1_meetings__meeting_id__summary_post",
         "security": [
           {
@@ -2193,8 +2225,8 @@
         "tags": [
           "summaries"
         ],
-        "summary": "List Summary",
-        "description": "Retrieve meeting summary items with verifiable timecode intervals.",
+        "summary": "Отримати підсумок зустрічі",
+        "description": "Повертає пункти підсумку зустрічі з перевіреними таймкодами [MM:SS - MM:SS].",
         "operationId": "list_summary_api_v1_meetings__meeting_id__summary_get",
         "security": [
           {
@@ -2225,8 +2257,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Фільтр: key_point, decision або open_question.",
               "title": "Section Type"
-            }
+            },
+            "description": "Фільтр: key_point, decision або open_question."
           }
         ],
         "responses": {
@@ -2262,7 +2296,7 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Create Task",
+        "summary": "Створити завдання вручну",
         "operationId": "create_task_api_v1_meetings__meeting_id__tasks_post",
         "security": [
           {
@@ -2318,7 +2352,7 @@
         "tags": [
           "tasks"
         ],
-        "summary": "List Meeting Tasks",
+        "summary": "Список завдань зустрічі",
         "operationId": "list_meeting_tasks_api_v1_meetings__meeting_id__tasks_get",
         "security": [
           {
@@ -2370,8 +2404,8 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Recalculate Meeting Task Priorities",
-        "description": "Recalculate task priority scores S = w1*C + w2*U + w3*B for a meeting (MF-5).",
+        "summary": "Перерахувати пріоритет завдань (ф. 2.2)",
+        "description": "Перераховує індекс пріоритетності S = w1·C + w2·U + w3·B для всіх завдань зустрічі.",
         "operationId": "recalculate_meeting_task_priorities_api_v1_meetings__meeting_id__tasks_recalculate_post",
         "security": [
           {
@@ -2423,8 +2457,8 @@
         "tags": [
           "tasks"
         ],
-        "summary": "List My Tasks",
-        "description": "Return tasks assigned to the currently authenticated user.",
+        "summary": "Мої призначені завдання",
+        "description": "Повертає всі завдання, призначені на поточного користувача.",
         "operationId": "list_my_tasks_api_v1_tasks_my_get",
         "responses": {
           "200": {
@@ -2454,7 +2488,7 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Update Task",
+        "summary": "Оновити або призначити завдання",
         "operationId": "update_task_api_v1_tasks__task_id__patch",
         "security": [
           {
@@ -2510,7 +2544,7 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Delete Task",
+        "summary": "Видалити завдання",
         "operationId": "delete_task_api_v1_tasks__task_id__delete",
         "security": [
           {
@@ -2551,8 +2585,8 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Approve Task",
-        "description": "Explicitly approve a task assigned to the current user (MF-5 / CN-5).",
+        "summary": "Погодити завдання (виконавцем)",
+        "description": "Явне підтвердження завдання призначеним виконавцем (перехід у статус approved).",
         "operationId": "approve_task_api_v1_tasks__task_id__approve_post",
         "security": [
           {
@@ -2600,8 +2634,8 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Complete Task",
-        "description": "Mark an approved task as completed.",
+        "summary": "Позначити завдання виконаним",
+        "description": "Переводить погоджене завдання у статус completed.",
         "operationId": "complete_task_api_v1_tasks__task_id__complete_post",
         "security": [
           {
@@ -2649,8 +2683,8 @@
         "tags": [
           "markers"
         ],
-        "summary": "Add Moment Marker",
-        "description": "Create an important moment bookmark anchored to meeting time offset.",
+        "summary": "Додати мітку «Важливий момент»",
+        "description": "Зберігає мітку моменту (від користувача або IoT-пристрою) з ідемпотентним захистом від дублікатів.",
         "operationId": "add_moment_marker_api_v1_meetings__meeting_id__markers_post",
         "security": [
           {
@@ -2666,6 +2700,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Meeting Id"
+            }
+          },
+          {
+            "name": "X-Device-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Token"
             }
           }
         ],
@@ -2706,7 +2756,7 @@
         "tags": [
           "markers"
         ],
-        "summary": "List Markers",
+        "summary": "Список міток і фото зустрічі",
         "operationId": "list_markers_api_v1_meetings__meeting_id__markers_get",
         "security": [
           {
@@ -2758,8 +2808,8 @@
         "tags": [
           "markers"
         ],
-        "summary": "Upload Whiteboard Photo",
-        "description": "Upload a whiteboard photo anchored to the corresponding second of the meeting.",
+        "summary": "Завантажити фото маркерної дошки",
+        "description": "Прикріплює фото дошки до відповідної секунди зустрічі (із перевіркою SHA-256).",
         "operationId": "upload_whiteboard_photo_api_v1_meetings__meeting_id__markers_photo_post",
         "security": [
           {
@@ -2790,8 +2840,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Очікуваний SHA-256 хеш зображення.",
               "title": "X-Checksum-Sha256"
-            }
+            },
+            "description": "Очікуваний SHA-256 хеш зображення."
           }
         ],
         "requestBody": {
@@ -2833,7 +2885,7 @@
         "tags": [
           "markers"
         ],
-        "summary": "Download Whiteboard Photo",
+        "summary": "Завантажити файл фото дошки",
         "operationId": "download_whiteboard_photo_api_v1_meetings__meeting_id__markers__marker_id__photo_get",
         "security": [
           {
@@ -2889,7 +2941,7 @@
         "tags": [
           "markers"
         ],
-        "summary": "Delete Marker",
+        "summary": "Видалити мітку",
         "operationId": "delete_marker_api_v1_meetings__meeting_id__markers__marker_id__delete",
         "security": [
           {
@@ -2940,8 +2992,8 @@
         "tags": [
           "processing"
         ],
-        "summary": "Process Meeting Pipeline",
-        "description": "Run batch meeting processing pipeline: VAD, ASR, embeddings, summary, tasks (MF-2..MF-7).",
+        "summary": "Запустити обробку зустрічі (VAD, ASR, резюме, задачі)",
+        "description": "Повний конвеєр обробки: аналіз гучності (VAD), розпізнавання мовлення (ASR / Whisper), векторна індексація, підсумок і виділення задач із пріоритетом (ф. 2.1–2.4).",
         "operationId": "process_meeting_pipeline_api_v1_meetings__meeting_id__process_post",
         "security": [
           {
@@ -2998,8 +3050,8 @@
         "tags": [
           "analytics-and-export"
         ],
-        "summary": "Get Meeting Analytics",
-        "description": "Compute statistical meeting analytics with localized timestamps and units (MF-8).",
+        "summary": "Аналітика зустрічі (MF-8)",
+        "description": "Статистика зустрічі: загальна тривалість, чистий час мовлення, темп (слів/хв), щільність рішень і задач.",
         "operationId": "get_meeting_analytics_api_v1_meetings__meeting_id__analytics_get",
         "security": [
           {
@@ -3047,8 +3099,8 @@
         "tags": [
           "analytics-and-export"
         ],
-        "summary": "Get Workspace Analytics",
-        "description": "Return aggregate analytics across all meetings accessible to the current user.",
+        "summary": "Зведена аналітика по всіх зустрічах",
+        "description": "Агрегована статистика по всіх доступних користувачу зустрічах.",
         "operationId": "get_workspace_analytics_api_v1_analytics_overview_get",
         "responses": {
           "200": {
@@ -3074,8 +3126,8 @@
         "tags": [
           "analytics-and-export"
         ],
-        "summary": "Export Meeting Data",
-        "description": "Export meeting transcript, summary, tasks, consent, and analytics in JSON/CSV/Markdown.",
+        "summary": "Експорт зустрічі (JSON / CSV / Markdown)",
+        "description": "Вивантажує транскрипт, підсумок, завдання, згоду та аналітику зустрічі.",
         "operationId": "export_meeting_data_api_v1_meetings__meeting_id__export_get",
         "security": [
           {
@@ -3104,9 +3156,11 @@
                 "markdown"
               ],
               "type": "string",
+              "description": "Формат вивантаження: json, csv або markdown.",
               "default": "json",
               "title": "Format"
-            }
+            },
+            "description": "Формат вивантаження: json, csv або markdown."
           }
         ],
         "responses": {
@@ -3136,8 +3190,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin List Users",
-        "description": "List users with role/status filters and Ukrainian/English locale collation.",
+        "summary": "Список користувачів (адмін)",
+        "description": "Повертає список усіх користувачів із фільтрами та локалізованим сортуванням.",
         "operationId": "admin_list_users_api_v1_admin_users_get",
         "security": [
           {
@@ -3163,8 +3217,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Фільтр за роллю.",
               "title": "Role"
-            }
+            },
+            "description": "Фільтр за роллю."
           },
           {
             "name": "is_active",
@@ -3179,8 +3235,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Фільтр активних/заблокованих користувачів.",
               "title": "Is Active"
-            }
+            },
+            "description": "Фільтр активних/заблокованих користувачів."
           },
           {
             "name": "q",
@@ -3196,8 +3254,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Пошук за email або іменем.",
               "title": "Q"
-            }
+            },
+            "description": "Пошук за email або іменем."
           },
           {
             "name": "sort_by",
@@ -3210,9 +3270,11 @@
                 "created_desc"
               ],
               "type": "string",
+              "description": "Сортування з урахуванням української абетки (ґ, є, і, ї).",
               "default": "name_asc",
               "title": "Sort By"
-            }
+            },
+            "description": "Сортування з урахуванням української абетки (ґ, є, і, ї)."
           },
           {
             "name": "limit",
@@ -3269,8 +3331,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Create User",
-        "description": "Create a user account with any role including administrator.",
+        "summary": "Створити користувача з будь-якою роллю",
+        "description": "Дозволяє адміністратору створювати облікові записи, включно з роллю admin.",
         "operationId": "admin_create_user_api_v1_admin_users_post",
         "security": [
           {
@@ -3316,8 +3378,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Update User",
-        "description": "Modify user role or active status with last-admin protection.",
+        "summary": "Змінити роль або статус користувача",
+        "description": "Змінює роль чи блокування (із захистом від видалення останнього адміністратора).",
         "operationId": "admin_update_user_api_v1_admin_users__user_id__patch",
         "security": [
           {
@@ -3375,8 +3437,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin List Settings",
-        "description": "List system configuration parameters (weights, VAD threshold, limits, RAG config).",
+        "summary": "Системні налаштування",
+        "description": "Повертає системні параметри: ваги формули 2.2, поріг VAD, ліміти файлів, параметри RAG.",
         "operationId": "admin_list_settings_api_v1_admin_settings_get",
         "responses": {
           "200": {
@@ -3406,8 +3468,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Update Setting",
-        "description": "Update a system setting; updating priority_weights recalculates task scores.",
+        "summary": "Оновити системний параметр",
+        "description": "Оновлює налаштування; при зміні priority_weights автоматично перераховує пріоритет усіх задач.",
         "operationId": "admin_update_setting_api_v1_admin_settings__key__put",
         "security": [
           {
@@ -3464,8 +3526,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin List Audit Logs",
-        "description": "Review immutable audit trail entries with localized timestamps.",
+        "summary": "Журнал аудиту подій",
+        "description": "Перегляд незмінного журналу дій системи з локалізованими часовими мітками.",
         "operationId": "admin_list_audit_logs_api_v1_admin_audit_logs_get",
         "security": [
           {
@@ -3487,8 +3549,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Фільтр за назвою дії (наприклад, meeting.process).",
               "title": "Action"
-            }
+            },
+            "description": "Фільтр за назвою дії (наприклад, meeting.process)."
           },
           {
             "name": "entity_type",
@@ -3504,8 +3568,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Тип сутності (meeting, user, certificate тощо).",
               "title": "Entity Type"
-            }
+            },
+            "description": "Тип сутності (meeting, user, certificate тощо)."
           },
           {
             "name": "user_id",
@@ -3521,8 +3587,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Фільтр за користувачем.",
               "title": "User Id"
-            }
+            },
+            "description": "Фільтр за користувачем."
           },
           {
             "name": "limit",
@@ -3581,8 +3649,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin System Stats",
-        "description": "Return system statistics, storage metrics, and Raspberry Pi MicroSD warnings.",
+        "summary": "Статистика системи та сховища",
+        "description": "Агрегована статистика, обсяг файлів та попередження щодо вільної пам’яті пристроїв MicroSD.",
         "operationId": "admin_system_stats_api_v1_admin_system_stats_get",
         "responses": {
           "200": {
@@ -3608,8 +3676,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin List Backups",
-        "description": "List available ZIP backup archives.",
+        "summary": "Список резервних копій",
+        "description": "Повертає перелік створених ZIP-бекапів.",
         "operationId": "admin_list_backups_api_v1_admin_backups_get",
         "responses": {
           "200": {
@@ -3637,8 +3705,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Create Backup",
-        "description": "Create a SHA-256 verified ZIP backup of database tables and system settings.",
+        "summary": "Створити резервну копію (ZIP + SHA-256)",
+        "description": "Створює ZIP-архів таблиць БД і системних налаштувань із контрольною сумою SHA-256.",
         "operationId": "admin_create_backup_api_v1_admin_backups_post",
         "responses": {
           "201": {
@@ -3664,8 +3732,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Download Backup",
-        "description": "Download a backup ZIP archive.",
+        "summary": "Завантажити ZIP-бекап",
+        "description": "Завантажує вказаний архів резервної копії.",
         "operationId": "admin_download_backup_api_v1_admin_backups__backup_id__download_get",
         "security": [
           {
@@ -3710,8 +3778,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Restore Backup",
-        "description": "Verify SHA-256 checksum and restore settings or full database snapshot.",
+        "summary": "Відновити дані з бекапу",
+        "description": "Перевіряє SHA-256 архіву та відновлює налаштування або повний знімок бази даних.",
         "operationId": "admin_restore_backup_api_v1_admin_backups__backup_id__restore_post",
         "security": [
           {
@@ -3768,8 +3836,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Export Data",
-        "description": "Export system settings or meetings archive in JSON or UTF-8 CSV.",
+        "summary": "Експорт даних системи (JSON / CSV)",
+        "description": "Експортує налаштування та/або архів зустрічей у форматі JSON чи CSV.",
         "operationId": "admin_export_data_api_v1_admin_export_get",
         "security": [
           {
@@ -3788,9 +3856,11 @@
                 "full"
               ],
               "type": "string",
+              "description": "Що експортувати: settings, meetings або full.",
               "default": "full",
               "title": "Scope"
-            }
+            },
+            "description": "Що експортувати: settings, meetings або full."
           },
           {
             "name": "format",
@@ -3802,9 +3872,11 @@
                 "csv"
               ],
               "type": "string",
+              "description": "Формат файлу: json або UTF-8 csv.",
               "default": "json",
               "title": "Format"
-            }
+            },
+            "description": "Формат файлу: json або UTF-8 csv."
           }
         ],
         "responses": {
@@ -3834,8 +3906,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Import Data",
-        "description": "Import system settings and/or archived meetings from JSON payload.",
+        "summary": "Імпорт даних із JSON",
+        "description": "Імпортує системні налаштування та/або зустрічі з JSON-пакета.",
         "operationId": "admin_import_data_api_v1_admin_import_post",
         "requestBody": {
           "content": {
@@ -3881,8 +3953,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin List Certificates",
-        "description": "List X.509 CA, HTTPS server, and IoT mTLS certificates.",
+        "summary": "Список сертифікатів X.509",
+        "description": "Перелік кореневих CA, серверних TLS та клієнтських mTLS сертифікатів IoT-пристроїв.",
         "operationId": "admin_list_certificates_api_v1_admin_certificates_get",
         "responses": {
           "200": {
@@ -3912,8 +3984,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Init Ca",
-        "description": "Initialize internal VeriMeet Root CA or return existing active CA.",
+        "summary": "Ініціалізувати кореневий CA",
+        "description": "Створює внутрішній VeriMeet Root CA або повертає вже активний.",
         "operationId": "admin_init_ca_api_v1_admin_certificates_ca_post",
         "requestBody": {
           "content": {
@@ -3958,8 +4030,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Issue Server Certificate",
-        "description": "Issue a TLS certificate for the VeriMeet HTTPS server.",
+        "summary": "Випустити серверний TLS-сертифікат",
+        "description": "Випускає TLS-сертифікат для HTTPS-сервера, підписаний VeriMeet Root CA.",
         "operationId": "admin_issue_server_certificate_api_v1_admin_certificates_server_post",
         "requestBody": {
           "content": {
@@ -4004,8 +4076,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Issue Device Certificate",
-        "description": "Issue an mTLS client certificate for a registered Raspberry Pi Zero 2 W.",
+        "summary": "Випустити mTLS-сертифікат для IoT",
+        "description": "Випускає клієнтський mTLS-сертифікат для конкретної плати Raspberry Pi.",
         "operationId": "admin_issue_device_certificate_api_v1_admin_certificates_device__device_id__post",
         "security": [
           {
@@ -4062,8 +4134,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Download Certificate Pem",
-        "description": "Download public X.509 PEM certificate (private keys are never exposed here).",
+        "summary": "Завантажити публічний PEM-сертифікат",
+        "description": "Завантажує публічну частину X.509 сертифіката (приватні ключі ніколи не віддаються).",
         "operationId": "admin_download_certificate_pem_api_v1_admin_certificates__cert_id__pem_get",
         "security": [
           {
@@ -4109,8 +4181,8 @@
         "tags": [
           "administration"
         ],
-        "summary": "Admin Revoke Certificate",
-        "description": "Revoke an active X.509 certificate and log the event in audit_log.",
+        "summary": "Відкликати сертифікат",
+        "description": "Відкликає активний X.509 сертифікат і записує подію в журнал аудиту.",
         "operationId": "admin_revoke_certificate_api_v1_admin_certificates__cert_id__revoke_post",
         "security": [
           {
@@ -4835,12 +4907,14 @@
           "file": {
             "type": "string",
             "contentMediaType": "application/octet-stream",
-            "title": "File"
+            "title": "File",
+            "description": "Аудіофайл у форматі WAV (моно, рекомендовано 16 кГц)."
           },
           "chunk_index": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Chunk Index",
+            "description": "Порядковий номер блоку запису (0, 1, 2...).",
             "default": 0
           },
           "duration_sec": {
@@ -4853,7 +4927,8 @@
                 "type": "null"
               }
             ],
-            "title": "Duration Sec"
+            "title": "Duration Sec",
+            "description": "Тривалість блоку в секундах (якщо не задано — визначається автоматично з WAV)."
           },
           "sample_rate_hz": {
             "anyOf": [
@@ -4865,7 +4940,8 @@
                 "type": "null"
               }
             ],
-            "title": "Sample Rate Hz"
+            "title": "Sample Rate Hz",
+            "description": "Частота дискретизації в Гц (зазвичай 16000)."
           },
           "avg_rms_energy": {
             "anyOf": [
@@ -4877,7 +4953,8 @@
                 "type": "null"
               }
             ],
-            "title": "Avg Rms Energy"
+            "title": "Avg Rms Energy",
+            "description": "Середньоквадратична енергія сигналу E_RMS (формула 2.1)."
           }
         },
         "type": "object",
@@ -4891,12 +4968,14 @@
           "file": {
             "type": "string",
             "contentMediaType": "application/octet-stream",
-            "title": "File"
+            "title": "File",
+            "description": "Зображення дошки або схеми."
           },
           "event_time_utc": {
             "type": "string",
             "format": "date-time",
-            "title": "Event Time Utc"
+            "title": "Event Time Utc",
+            "description": "Час створення знімка (UTC)."
           },
           "offset_sec": {
             "anyOf": [
@@ -4908,7 +4987,8 @@
                 "type": "null"
               }
             ],
-            "title": "Offset Sec"
+            "title": "Offset Sec",
+            "description": "Необов’язкове зміщення в секундах (інакше — за формулою 2.4)."
           },
           "label": {
             "anyOf": [
@@ -4920,7 +5000,8 @@
                 "type": "null"
               }
             ],
-            "title": "Label"
+            "title": "Label",
+            "description": "Короткий підпис фото."
           }
         },
         "type": "object",
@@ -5292,14 +5373,16 @@
           "ended_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Ended At"
+            "title": "Ended At",
+            "description": "Час завершення запису у форматі UTC."
           },
           "pauses": {
             "items": {
               "$ref": "#/components/schemas/PauseIntervalIn"
             },
             "type": "array",
-            "title": "Pauses"
+            "title": "Pauses",
+            "description": "Список інтервалів пауз [paused_at, resumed_at] для розрахунку таймкодів міток (формула 2.4)."
           }
         },
         "type": "object",
@@ -5413,13 +5496,15 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Local Session Id"
+            "title": "Local Session Id",
+            "description": "Локальний ID сесії на пристрої (використовується для ідемпотентності при повторній відправці)."
           },
           "title": {
             "type": "string",
             "maxLength": 255,
             "minLength": 1,
-            "title": "Title"
+            "title": "Title",
+            "description": "Назва зустрічі."
           },
           "description": {
             "anyOf": [
@@ -5430,7 +5515,8 @@
                 "type": "null"
               }
             ],
-            "title": "Description"
+            "title": "Description",
+            "description": "Необов’язковий опис зустрічі."
           },
           "language": {
             "type": "string",
@@ -5439,16 +5525,19 @@
               "en"
             ],
             "title": "Language",
+            "description": "Основна мова розмови (uk або en).",
             "default": "uk"
           },
           "started_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Started At"
+            "title": "Started At",
+            "description": "Час старту запису у форматі UTC (ISO 8601)."
           },
           "led_on": {
             "type": "boolean",
-            "title": "Led On"
+            "title": "Led On",
+            "description": "Підтвердження, що світлодіод запису GPIO27 реально горить (вимога LE-1)."
           },
           "consent_method": {
             "type": "string",
@@ -5457,6 +5546,7 @@
               "android_app"
             ],
             "title": "Consent Method",
+            "description": "Спосіб фіксації згоди: gpio_button (фізична кнопка) або android_app (застосунок).",
             "default": "gpio_button"
           },
           "participants": {
@@ -5464,7 +5554,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Participants"
+            "title": "Participants",
+            "description": "Список присутніх учасників, які надали згоду."
           },
           "first_chunk_sha256": {
             "anyOf": [
@@ -5477,7 +5568,8 @@
                 "type": "null"
               }
             ],
-            "title": "First Chunk Sha256"
+            "title": "First Chunk Sha256",
+            "description": "Контрольний SHA-256 хеш першого WAV-блоку (chunk_0.wav) для захисту від підміни."
           },
           "consented_at": {
             "anyOf": [
@@ -5489,7 +5581,8 @@
                 "type": "null"
               }
             ],
-            "title": "Consented At"
+            "title": "Consented At",
+            "description": "Час підтвердження згоди (UTC)."
           }
         },
         "type": "object",
@@ -5544,18 +5637,21 @@
             "type": "string",
             "maxLength": 120,
             "minLength": 2,
-            "title": "Name"
+            "title": "Name",
+            "description": "Зручна назва пристрою (наприклад, «Переговорна №2»)."
           },
           "hardware_id": {
             "type": "string",
             "maxLength": 100,
             "minLength": 3,
-            "title": "Hardware Id"
+            "title": "Hardware Id",
+            "description": "Унікальний апаратний ідентифікатор плати Raspberry Pi (наприклад, rpi-z2w-001)."
           },
           "firmware_version": {
             "type": "string",
             "maxLength": 32,
             "title": "Firmware Version",
+            "description": "Версія програмного забезпечення клієнта.",
             "default": "1.0.0"
           }
         },
@@ -5867,7 +5963,8 @@
           "event_time_utc": {
             "type": "string",
             "format": "date-time",
-            "title": "Event Time Utc"
+            "title": "Event Time Utc",
+            "description": "Фактичний час створення мітки у форматі UTC."
           },
           "offset_sec": {
             "anyOf": [
@@ -5879,7 +5976,8 @@
                 "type": "null"
               }
             ],
-            "title": "Offset Sec"
+            "title": "Offset Sec",
+            "description": "Необов’язкове зміщення в секундах; якщо не передано, сервер сам рахує його за формулою 2.4 з відніманням пауз."
           },
           "label": {
             "anyOf": [
@@ -5891,7 +5989,8 @@
                 "type": "null"
               }
             ],
-            "title": "Label"
+            "title": "Label",
+            "description": "Короткий підпис важливого моменту (наприклад, «Узгодили бюджет»)."
           }
         },
         "type": "object",
@@ -6270,26 +6369,31 @@
           "run_asr": {
             "type": "boolean",
             "title": "Run Asr",
+            "description": "Запускати розпізнавання мовлення (ASR / faster-whisper) з аудіо. Поставте false, якщо транскрипт уже є і потрібно лише перерахувати підсумок/задачі.",
             "default": true
           },
           "overwrite_transcript": {
             "type": "boolean",
             "title": "Overwrite Transcript",
+            "description": "Якщо true — перезаписати наявні репліки транскрипту новим результатом ASR.",
             "default": false
           },
           "generate_summary": {
             "type": "boolean",
             "title": "Generate Summary",
+            "description": "Згенерувати структурований підсумок зустрічі з таймкодами (через налаштований LLM).",
             "default": true
           },
           "extract_tasks": {
             "type": "boolean",
             "title": "Extract Tasks",
+            "description": "Витягнути задачі/доручення з тексту й розрахувати їхній пріоритет за формулою 2.2 (з урахуванням міток).",
             "default": true
           },
           "reindex_embeddings": {
             "type": "boolean",
             "title": "Reindex Embeddings",
+            "description": "Перебудувати векторні ембединги (pgvector) для семантичного пошуку та RAG-відповідей.",
             "default": true
           }
         },
@@ -6795,7 +6899,8 @@
             "type": "string",
             "maxLength": 500,
             "minLength": 2,
-            "title": "Question"
+            "title": "Question",
+            "description": "Запитання природною мовою до архіву зустрічей."
           },
           "meeting_id": {
             "anyOf": [
@@ -6807,7 +6912,8 @@
                 "type": "null"
               }
             ],
-            "title": "Meeting Id"
+            "title": "Meeting Id",
+            "description": "Необов’язково: обмежити пошук однією конкретною зустріччю."
           },
           "top_k": {
             "anyOf": [
@@ -6820,7 +6926,8 @@
                 "type": "null"
               }
             ],
-            "title": "Top K"
+            "title": "Top K",
+            "description": "Скільки найрелевантніших реплік взяти як контекст для відповіді (від 1 до 20)."
           }
         },
         "type": "object",
@@ -7122,22 +7229,26 @@
               "decision",
               "open_question"
             ],
-            "title": "Section Type"
+            "title": "Section Type",
+            "description": "Тип пункту підсумку: key_point (ключова теза), decision (рішення), open_question (відкрите питання)."
           },
           "content": {
             "type": "string",
             "minLength": 1,
-            "title": "Content"
+            "title": "Content",
+            "description": "Текст пункту підсумку."
           },
           "start_sec": {
             "type": "number",
             "minimum": 0.0,
-            "title": "Start Sec"
+            "title": "Start Sec",
+            "description": "Початок фрагмента аудіо в секундах."
           },
           "end_sec": {
             "type": "number",
             "minimum": 0.0,
-            "title": "End Sec"
+            "title": "End Sec",
+            "description": "Кінець фрагмента аудіо в секундах."
           },
           "model_name": {
             "anyOf": [
@@ -7149,7 +7260,8 @@
                 "type": "null"
               }
             ],
-            "title": "Model Name"
+            "title": "Model Name",
+            "description": "Назва моделі, яка сформувала пункт."
           }
         },
         "type": "object",
@@ -8080,7 +8192,8 @@
           "segment_index": {
             "type": "integer",
             "minimum": 0.0,
-            "title": "Segment Index"
+            "title": "Segment Index",
+            "description": "Порядковий номер репліки (починаючи з 0)."
           },
           "speaker_label": {
             "anyOf": [
@@ -8092,22 +8205,26 @@
                 "type": "null"
               }
             ],
-            "title": "Speaker Label"
+            "title": "Speaker Label",
+            "description": "Мітка або ім’я мовця."
           },
           "start_sec": {
             "type": "number",
             "minimum": 0.0,
-            "title": "Start Sec"
+            "title": "Start Sec",
+            "description": "Час початку репліки в секундах від старту запису."
           },
           "end_sec": {
             "type": "number",
             "minimum": 0.0,
-            "title": "End Sec"
+            "title": "End Sec",
+            "description": "Час завершення репліки в секундах (має бути >= start_sec)."
           },
           "text": {
             "type": "string",
             "minLength": 1,
-            "title": "Text"
+            "title": "Text",
+            "description": "Текст розпізнаної репліки."
           },
           "confidence": {
             "anyOf": [
@@ -8120,7 +8237,8 @@
                 "type": "null"
               }
             ],
-            "title": "Confidence"
+            "title": "Confidence",
+            "description": "Оцінка впевненості розпізнавання ASR (від 0 до 1)."
           }
         },
         "type": "object",
@@ -8530,5 +8648,71 @@
         }
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Перевірка стану сервера та з’єднання з PostgreSQL."
+    },
+    {
+      "name": "auth",
+      "description": "Реєстрація та вхід користувачів (JWT Bearer токен)."
+    },
+    {
+      "name": "users",
+      "description": "Профіль поточного користувача, локалізація та GDPR-експорт даних."
+    },
+    {
+      "name": "iot-devices",
+      "description": "Реєстрація, перегляд, ротація токена та керування пристроями Raspberry Pi."
+    },
+    {
+      "name": "iot-device-agent",
+      "description": "Службові методи для самого IoT-пристрою (авторизація через X-Device-Token)."
+    },
+    {
+      "name": "meetings",
+      "description": "Створення, перегляд, оновлення, надання доступу та повне видалення зустрічей."
+    },
+    {
+      "name": "consents",
+      "description": "Журнал явної згоди на аудіозапис (перевірка ввімкненого світлодіода LE-1)."
+    },
+    {
+      "name": "audio",
+      "description": "Завантаження WAV-чанків із перевіркою SHA-256, VAD-аналіз та потокове прослуховування."
+    },
+    {
+      "name": "transcripts",
+      "description": "Збереження, перегляд і ручне редагування транскриптів із таймкодами."
+    },
+    {
+      "name": "search",
+      "description": "Повнотекстовий, семантичний (pgvector) пошук та RAG-відповіді з цитатами."
+    },
+    {
+      "name": "summaries",
+      "description": "Підсумки зустрічей (ключові тези, рішення, відкриті питання) з прив’язкою до часу."
+    },
+    {
+      "name": "tasks",
+      "description": "Виділені доручення, призначення виконавців, пріоритет (ф. 2.2) та погодження."
+    },
+    {
+      "name": "markers",
+      "description": "Мітки «Важливий момент», фото дошки та таймлайн із урахуванням пауз (ф. 2.4)."
+    },
+    {
+      "name": "processing",
+      "description": "Пакетна обробка зустрічі: VAD, ASR (Whisper), індексація, резюме і задачі."
+    },
+    {
+      "name": "analytics-and-export",
+      "description": "Статистика зустрічі (темп мовлення, чистий час дискусії, щільність завдань) та експорт."
+    },
+    {
+      "name": "administration",
+      "description": "Адміністрування: користувачі, налаштування формул, бекапи, експорт і PKI-сертифікати."
+    }
+  ]
 }

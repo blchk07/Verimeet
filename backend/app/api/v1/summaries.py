@@ -30,27 +30,32 @@ def _to_response(item: SummaryItem) -> SummaryItemResponse:
     )
 
 
-@router.post("", response_model=list[SummaryItemResponse], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=list[SummaryItemResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Додати пункти підсумку",
+)
 def add_summary_items(
     meeting_id: uuid.UUID,
     payload: SummaryBatchRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[SummaryItemResponse]:
-    """Save meeting summary statements with interval validation against audio duration."""
+    """Зберігає тези підсумку, перевіряючи, що часовий інтервал існує в межах аудіозапису."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     items = knowledge_service.create_summary_items(db, meeting_id, payload.items)
     return [_to_response(item) for item in items]
 
 
-@router.get("", response_model=list[SummaryItemResponse])
+@router.get("", response_model=list[SummaryItemResponse], summary="Отримати підсумок зустрічі")
 def list_summary(
     meeting_id: uuid.UUID,
-    section_type: str | None = Query(default=None),
+    section_type: str | None = Query(default=None, description="Фільтр: key_point, decision або open_question."),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[SummaryItemResponse]:
-    """Retrieve meeting summary items with verifiable timecode intervals."""
+    """Повертає пункти підсумку зустрічі з перевіреними таймкодами [MM:SS - MM:SS]."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user)
     items = knowledge_service.list_summary_items(db, meeting_id, section_type=section_type)
     return [_to_response(item) for item in items]

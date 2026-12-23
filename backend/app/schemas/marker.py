@@ -5,9 +5,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class MarkerCreate(BaseModel):
-    event_time_utc: datetime
-    offset_sec: float | None = Field(default=None, ge=0)
-    label: str | None = Field(default=None, max_length=255)
+    event_time_utc: datetime = Field(description="Фактичний час створення мітки у форматі UTC.")
+    offset_sec: float | None = Field(
+        default=None,
+        ge=0,
+        description="Необов’язкове зміщення в секундах; якщо не передано, сервер сам рахує його за формулою 2.4 з відніманням пауз.",
+    )
+    label: str | None = Field(default=None, max_length=255, description="Короткий підпис важливого моменту (наприклад, «Узгодили бюджет»).")
 
 
 class MarkerResponse(BaseModel):

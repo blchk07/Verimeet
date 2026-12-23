@@ -41,32 +41,37 @@ def _to_response(seg: TranscriptSegment) -> TranscriptSegmentResponse:
     )
 
 
-@router.post("", response_model=list[TranscriptSegmentResponse], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=list[TranscriptSegmentResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Зберегти або замінити транскрипт",
+)
 def save_transcript(
     meeting_id: uuid.UUID,
     payload: TranscriptBatchRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[TranscriptSegmentResponse]:
-    """Save or replace time-stamped transcript segments for a meeting."""
+    """Зберігає масив реплік із часовими мітками (замінює попередній транскрипт зустрічі)."""
     meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     segments = knowledge_service.replace_transcript_segments(db, meeting, payload.segments)
     return [_to_response(seg) for seg in segments]
 
 
-@router.get("", response_model=list[TranscriptSegmentResponse])
+@router.get("", response_model=list[TranscriptSegmentResponse], summary="Отримати транскрипт зустрічі")
 def get_transcript(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[TranscriptSegmentResponse]:
-    """Retrieve ordered transcript segments with [MM:SS] timecodes."""
+    """Повертає впорядковані репліки зустрічі з таймкодами [MM:SS]."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user)
     segments = knowledge_service.list_transcript_segments(db, meeting_id)
     return [_to_response(seg) for seg in segments]
 
 
-@router.patch("/{segment_id}", response_model=TranscriptSegmentResponse)
+@router.patch("/{segment_id}", response_model=TranscriptSegmentResponse, summary="Відредагувати репліку транскрипту")
 def edit_segment(
     meeting_id: uuid.UUID,
     segment_id: uuid.UUID,
@@ -74,30 +79,34 @@ def edit_segment(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TranscriptSegmentResponse:
-    """Correct a transcript segment and mark is_edited=true."""
+    """Дозволяє виправити текст або мовця та позначає репліку як is_edited=true."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     seg = knowledge_service.edit_transcript_segment(db, meeting_id, segment_id, payload)
     return _to_response(seg)
 
 
-@search_router.get("/search", response_model=list[TranscriptSearchHit])
+@search_router.get("/search", response_model=list[TranscriptSearchHit], summary="Повнотекстовий пошук по транскриптах")
 def search_archive(
-    q: str = Query(min_length=1, max_length=200),
-    limit: int = Query(default=20, ge=1, le=50),
+    q: str = Query(min_length=1, max_length=200, description="Пошуковий запит (ключове слово або фраза)."),
+    limit: int = Query(default=20, ge=1, le=50, description="Максимум результатів."),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[TranscriptSearchHit]:
-    """Search accessible meeting transcripts using PostgreSQL full-text search."""
+    """Шукає збіги у доступних користувачу зустрічах через повнотекстовий індекс PostgreSQL."""
     return knowledge_service.search_transcripts(db, current_user, q, limit=limit)
 
 
-@search_router.post("/meetings/{meeting_id}/reindex", response_model=ReindexResponse)
+@search_router.post(
+    "/meetings/{meeting_id}/reindex",
+    response_model=ReindexResponse,
+    summary="Перебудувати векторний індекс (pgvector)",
+)
 def reindex_meeting_embeddings(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ReindexResponse:
-    """Recompute 384-dim semantic embeddings for all transcript segments of a meeting."""
+    """Перераховує 384-вимірні семантичні ембединги для всіх реплік зустрічі."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     provider = embedding_service.get_embedding_provider()
     count = embedding_service.index_meeting_segments(db, meeting_id, provider=provider)
@@ -108,17 +117,21 @@ def reindex_meeting_embeddings(
     )
 
 
-@search_router.get("/search/semantic", response_model=list[SemanticSearchHit])
+@search_router.get(
+    "/search/semantic",
+    response_model=list[SemanticSearchHit],
+    summary="Семантичний та гібридний пошук (ф. 2.3)",
+)
 def semantic_search_archive(
-    q: str = Query(min_length=1, max_length=300),
-    meeting_id: uuid.UUID | None = Query(default=None),
-    mode: Literal["hybrid", "semantic"] = Query(default="hybrid"),
-    limit: int = Query(default=10, ge=1, le=50),
-    min_similarity: float = Query(default=0.05, ge=-1.0, le=1.0),
+    q: str = Query(min_length=1, max_length=300, description="Запит за змістом (пошук за косинусною схожістю)."),
+    meeting_id: uuid.UUID | None = Query(default=None, description="Необов’язково: фільтр за конкретною зустріччю."),
+    mode: Literal["hybrid", "semantic"] = Query(default="hybrid", description="hybrid — поєднує векторний і повнотекстовий пошук; semantic — лише вектори pgvector."),
+    limit: int = Query(default=10, ge=1, le=50, description="Максимум результатів."),
+    min_similarity: float = Query(default=0.05, ge=-1.0, le=1.0, description="Мінімальний поріг косинусної схожості."),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[SemanticSearchHit]:
-    """Semantic and hybrid pgvector search across accessible transcripts (MF-6)."""
+    """Шукає репліки за змістом у просторі ембедингів pgvector (формула 2.3)."""
     return rag_service.semantic_search(
         db,
         current_user,
@@ -130,14 +143,14 @@ def semantic_search_archive(
     )
 
 
-@search_router.post("/rag/ask", response_model=RagAnswerResponse)
+@search_router.post("/rag/ask", response_model=RagAnswerResponse, summary="Запитання до архіву зустрічей (RAG)")
 def ask_rag_question(
     payload: RagAskRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RagAnswerResponse:
-    """Answer a question over meeting archives with verifiable [MM:SS] citations (MF-6)."""
+    """Формує відповідь за знайденими репліками з точними цитатами та таймкодами [MM:SS]."""
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=current_user.locale)
     return rag_service.ask_rag(
         db,

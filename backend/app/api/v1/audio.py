@@ -15,20 +15,25 @@ from app.services import audio_service, meeting_service
 router = APIRouter(prefix="/meetings/{meeting_id}/audio", tags=["audio"])
 
 
-@router.post("", response_model=AudioFileResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=AudioFileResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Завантажити WAV-блок аудіо",
+)
 def upload_audio(
     meeting_id: uuid.UUID,
-    file: UploadFile = File(...),
-    chunk_index: int = Form(default=0, ge=0),
-    duration_sec: float | None = Form(default=None, gt=0),
-    sample_rate_hz: int | None = Form(default=None, gt=0),
-    avg_rms_energy: float | None = Form(default=None, ge=0),
-    x_checksum_sha256: str | None = Header(default=None, alias="X-Checksum-SHA256"),
+    file: UploadFile = File(..., description="Аудіофайл у форматі WAV (моно, рекомендовано 16 кГц)."),
+    chunk_index: int = Form(default=0, ge=0, description="Порядковий номер блоку запису (0, 1, 2...)."),
+    duration_sec: float | None = Form(default=None, gt=0, description="Тривалість блоку в секундах (якщо не задано — визначається автоматично з WAV)."),
+    sample_rate_hz: int | None = Form(default=None, gt=0, description="Частота дискретизації в Гц (зазвичай 16000)."),
+    avg_rms_energy: float | None = Form(default=None, ge=0, description="Середньоквадратична енергія сигналу E_RMS (формула 2.1)."),
+    x_checksum_sha256: str | None = Header(default=None, alias="X-Checksum-SHA256", description="Очікуваний SHA-256 хеш файлу для перевірки цілісності."),
     actor: tuple[User | None, IoTDevice | None] = Depends(get_actor),
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> AudioFileResponse:
-    """Upload audio file or chunk from user or Raspberry Pi Zero 2 W with SHA-256 verification."""
+    """Приймає аудіоблок від користувача (JWT) або IoT-пристрою (X-Device-Token) із перевіркою SHA-256."""
     user, device = actor
     meeting = meeting_service.get_meeting_for_actor(
         db, meeting_id, user, device, require_edit=True
@@ -47,19 +52,19 @@ def upload_audio(
     return AudioFileResponse.model_validate(audio)
 
 
-@router.get("", response_model=list[AudioFileResponse])
+@router.get("", response_model=list[AudioFileResponse], summary="Список аудіоблоків зустрічі")
 def list_audio(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[AudioFileResponse]:
-    """List audio recordings associated with an accessible meeting."""
+    """Повертає всі завантажені аудіоблоки зустрічі за порядком chunk_index."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user)
     items = audio_service.list_audio_files(db, meeting_id)
     return [AudioFileResponse.model_validate(item) for item in items]
 
 
-@router.get("/{audio_id}/stream")
+@router.get("/{audio_id}/stream", summary="Прослухати аудіоблок (HTTP Range)")
 def stream_audio(
     meeting_id: uuid.UUID,
     audio_id: uuid.UUID,
@@ -67,7 +72,7 @@ def stream_audio(
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> FileResponse:
-    """Stream meeting audio with native HTTP Range (206 Partial Content) support."""
+    """Потокова видача аудіо з підтримкою перемотування (206 Partial Content)."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user)
     audio = audio_service.get_audio_file(db, meeting_id, audio_id)
     path = storage.resolve_path(audio.storage_key)
@@ -78,13 +83,13 @@ def stream_audio(
     )
 
 
-@router.post("/analyze", response_model=MeetingAudioAnalysisResponse)
+@router.post("/analyze", response_model=MeetingAudioAnalysisResponse, summary="Аналіз гучності та VAD (ф. 2.1)")
 def analyze_audio(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> MeetingAudioAnalysisResponse:
-    """Analyze uploaded WAV audio chunks using RMS Energy and adaptive VAD (MF-2)."""
+    """Розраховує E_RMS, фоновий шум, адаптивний поріг VAD та інтервали мовлення для завантажених WAV-блоків."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     return audio_service.analyze_meeting_audio(db, meeting_id, storage)

@@ -6,9 +6,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class IoTDeviceCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
-    hardware_id: str = Field(min_length=3, max_length=100)
-    firmware_version: str = Field(default="1.0.0", max_length=32)
+    name: str = Field(min_length=2, max_length=120, description="Зручна назва пристрою (наприклад, «Переговорна №2»).")
+    hardware_id: str = Field(
+        min_length=3,
+        max_length=100,
+        description="Унікальний апаратний ідентифікатор плати Raspberry Pi (наприклад, rpi-z2w-001).",
+    )
+    firmware_version: str = Field(default="1.0.0", max_length=32, description="Версія програмного забезпечення клієнта.")
 
 
 class IoTDeviceUpdate(BaseModel):
@@ -51,16 +55,28 @@ class DeviceHeartbeatRequest(BaseModel):
 
 
 class DeviceSessionStartRequest(BaseModel):
-    local_session_id: str = Field(min_length=1, max_length=64)
-    title: str = Field(min_length=1, max_length=255)
-    description: str | None = None
-    language: Literal["uk", "en"] = "uk"
-    started_at: datetime
-    led_on: bool
-    consent_method: Literal["gpio_button", "android_app"] = "gpio_button"
-    participants: list[str] = Field(default_factory=list)
-    first_chunk_sha256: str | None = Field(default=None, min_length=64, max_length=64)
-    consented_at: datetime | None = None
+    local_session_id: str = Field(
+        min_length=1,
+        max_length=64,
+        description="Локальний ID сесії на пристрої (використовується для ідемпотентності при повторній відправці).",
+    )
+    title: str = Field(min_length=1, max_length=255, description="Назва зустрічі.")
+    description: str | None = Field(default=None, description="Необов’язковий опис зустрічі.")
+    language: Literal["uk", "en"] = Field(default="uk", description="Основна мова розмови (uk або en).")
+    started_at: datetime = Field(description="Час старту запису у форматі UTC (ISO 8601).")
+    led_on: bool = Field(description="Підтвердження, що світлодіод запису GPIO27 реально горить (вимога LE-1).")
+    consent_method: Literal["gpio_button", "android_app"] = Field(
+        default="gpio_button",
+        description="Спосіб фіксації згоди: gpio_button (фізична кнопка) або android_app (застосунок).",
+    )
+    participants: list[str] = Field(default_factory=list, description="Список присутніх учасників, які надали згоду.")
+    first_chunk_sha256: str | None = Field(
+        default=None,
+        min_length=64,
+        max_length=64,
+        description="Контрольний SHA-256 хеш першого WAV-блоку (chunk_0.wav) для захисту від підміни.",
+    )
+    consented_at: datetime | None = Field(default=None, description="Час підтвердження згоди (UTC).")
 
 
 class PauseIntervalIn(BaseModel):
@@ -75,8 +91,11 @@ class PauseIntervalIn(BaseModel):
 
 
 class DeviceSessionFinishRequest(BaseModel):
-    ended_at: datetime
-    pauses: list[PauseIntervalIn] = Field(default_factory=list)
+    ended_at: datetime = Field(description="Час завершення запису у форматі UTC.")
+    pauses: list[PauseIntervalIn] = Field(
+        default_factory=list,
+        description="Список інтервалів пауз [paused_at, resumed_at] для розрахунку таймкодів міток (формула 2.4).",
+    )
 
 
 class DeviceSessionResponse(BaseModel):

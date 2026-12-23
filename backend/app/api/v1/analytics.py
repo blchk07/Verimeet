@@ -14,14 +14,14 @@ from app.services import analytics_service, export_import_service, meeting_servi
 router = APIRouter(tags=["analytics-and-export"])
 
 
-@router.get("/meetings/{meeting_id}/analytics", response_model=MeetingAnalyticsResponse)
+@router.get("/meetings/{meeting_id}/analytics", response_model=MeetingAnalyticsResponse, summary="Аналітика зустрічі (MF-8)")
 def get_meeting_analytics(
     meeting_id: uuid.UUID,
     request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MeetingAnalyticsResponse:
-    """Compute statistical meeting analytics with localized timestamps and units (MF-8)."""
+    """Статистика зустрічі: загальна тривалість, чистий час мовлення, темп (слів/хв), щільність рішень і задач."""
     meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user)
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=current_user.locale)
     return analytics_service.get_meeting_analytics(
@@ -29,24 +29,24 @@ def get_meeting_analytics(
     )
 
 
-@router.get("/analytics/overview", response_model=WorkspaceAnalyticsResponse)
+@router.get("/analytics/overview", response_model=WorkspaceAnalyticsResponse, summary="Зведена аналітика по всіх зустрічах")
 def get_workspace_analytics(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> WorkspaceAnalyticsResponse:
-    """Return aggregate analytics across all meetings accessible to the current user."""
+    """Агрегована статистика по всіх доступних користувачу зустрічах."""
     return analytics_service.get_workspace_analytics(db, current_user)
 
 
-@router.get("/meetings/{meeting_id}/export")
+@router.get("/meetings/{meeting_id}/export", summary="Експорт зустрічі (JSON / CSV / Markdown)")
 def export_meeting_data(
     meeting_id: uuid.UUID,
     request: Request,
-    format: Literal["json", "csv", "markdown"] = Query(default="json"),
+    format: Literal["json", "csv", "markdown"] = Query(default="json", description="Формат вивантаження: json, csv або markdown."),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Export meeting transcript, summary, tasks, consent, and analytics in JSON/CSV/Markdown."""
+    """Вивантажує транскрипт, підсумок, завдання, згоду та аналітику зустрічі."""
     meeting = meeting_service.get_meeting_checked(db, meeting_id, current_user)
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=current_user.locale)
     content, media_type, filename = export_import_service.export_meeting(

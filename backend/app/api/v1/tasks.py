@@ -41,6 +41,7 @@ def _to_response(task: Task) -> TaskResponse:
     "/meetings/{meeting_id}/tasks",
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
+    summary="Створити завдання вручну",
 )
 def create_task(
     meeting_id: uuid.UUID,
@@ -53,7 +54,7 @@ def create_task(
     return _to_response(task)
 
 
-@router.get("/meetings/{meeting_id}/tasks", response_model=list[TaskResponse])
+@router.get("/meetings/{meeting_id}/tasks", response_model=list[TaskResponse], summary="Список завдань зустрічі")
 def list_meeting_tasks(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
@@ -64,29 +65,33 @@ def list_meeting_tasks(
     return [_to_response(t_row) for t_row in tasks]
 
 
-@router.post("/meetings/{meeting_id}/tasks/recalculate", response_model=list[TaskResponse])
+@router.post(
+    "/meetings/{meeting_id}/tasks/recalculate",
+    response_model=list[TaskResponse],
+    summary="Перерахувати пріоритет завдань (ф. 2.2)",
+)
 def recalculate_meeting_task_priorities(
     meeting_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[TaskResponse]:
-    """Recalculate task priority scores S = w1*C + w2*U + w3*B for a meeting (MF-5)."""
+    """Перераховує індекс пріоритетності S = w1·C + w2·U + w3·B для всіх завдань зустрічі."""
     meeting_service.get_meeting_checked(db, meeting_id, current_user, require_edit=True)
     tasks = priority_service.recalculate_meeting_tasks(db, meeting_id)
     return [_to_response(t_row) for t_row in tasks]
 
 
-@router.get("/tasks/my", response_model=list[TaskResponse])
+@router.get("/tasks/my", response_model=list[TaskResponse], summary="Мої призначені завдання")
 def list_my_tasks(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[TaskResponse]:
-    """Return tasks assigned to the currently authenticated user."""
+    """Повертає всі завдання, призначені на поточного користувача."""
     tasks = task_service.list_my_tasks(db, current_user)
     return [_to_response(t_row) for t_row in tasks]
 
 
-@router.patch("/tasks/{task_id}", response_model=TaskResponse)
+@router.patch("/tasks/{task_id}", response_model=TaskResponse, summary="Оновити або призначити завдання")
 def update_task(
     task_id: uuid.UUID,
     payload: TaskUpdate,
@@ -98,29 +103,29 @@ def update_task(
     return _to_response(updated)
 
 
-@router.post("/tasks/{task_id}/approve", response_model=TaskResponse)
+@router.post("/tasks/{task_id}/approve", response_model=TaskResponse, summary="Погодити завдання (виконавцем)")
 def approve_task(
     task_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TaskResponse:
-    """Explicitly approve a task assigned to the current user (MF-5 / CN-5)."""
+    """Явне підтвердження завдання призначеним виконавцем (перехід у статус approved)."""
     approved = task_service.approve_task(db, task_id, current_user)
     return _to_response(approved)
 
 
-@router.post("/tasks/{task_id}/complete", response_model=TaskResponse)
+@router.post("/tasks/{task_id}/complete", response_model=TaskResponse, summary="Позначити завдання виконаним")
 def complete_task(
     task_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TaskResponse:
-    """Mark an approved task as completed."""
+    """Переводить погоджене завдання у статус completed."""
     completed = task_service.complete_task(db, task_id, current_user)
     return _to_response(completed)
 
 
-@router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Видалити завдання")
 def delete_task(
     task_id: uuid.UUID,
     current_user: User = Depends(get_current_user),

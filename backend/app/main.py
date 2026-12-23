@@ -34,6 +34,26 @@ async def _lifespan(_: FastAPI):
     yield
 
 
+OPENAPI_TAGS = [
+    {"name": "health", "description": "Перевірка стану сервера та з’єднання з PostgreSQL."},
+    {"name": "auth", "description": "Реєстрація та вхід користувачів (JWT Bearer токен)."},
+    {"name": "users", "description": "Профіль поточного користувача, локалізація та GDPR-експорт даних."},
+    {"name": "iot-devices", "description": "Реєстрація, перегляд, ротація токена та керування пристроями Raspberry Pi."},
+    {"name": "iot-device-agent", "description": "Службові методи для самого IoT-пристрою (авторизація через X-Device-Token)."},
+    {"name": "meetings", "description": "Створення, перегляд, оновлення, надання доступу та повне видалення зустрічей."},
+    {"name": "consents", "description": "Журнал явної згоди на аудіозапис (перевірка ввімкненого світлодіода LE-1)."},
+    {"name": "audio", "description": "Завантаження WAV-чанків із перевіркою SHA-256, VAD-аналіз та потокове прослуховування."},
+    {"name": "transcripts", "description": "Збереження, перегляд і ручне редагування транскриптів із таймкодами."},
+    {"name": "search", "description": "Повнотекстовий, семантичний (pgvector) пошук та RAG-відповіді з цитатами."},
+    {"name": "summaries", "description": "Підсумки зустрічей (ключові тези, рішення, відкриті питання) з прив’язкою до часу."},
+    {"name": "tasks", "description": "Виділені доручення, призначення виконавців, пріоритет (ф. 2.2) та погодження."},
+    {"name": "markers", "description": "Мітки «Важливий момент», фото дошки та таймлайн із урахуванням пауз (ф. 2.4)."},
+    {"name": "processing", "description": "Пакетна обробка зустрічі: VAD, ASR (Whisper), індексація, резюме і задачі."},
+    {"name": "analytics-and-export", "description": "Статистика зустрічі (темп мовлення, чистий час дискусії, щільність завдань) та експорт."},
+    {"name": "administration", "description": "Адміністрування: користувачі, налаштування формул, бекапи, експорт і PKI-сертифікати."},
+]
+
+
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
     application = FastAPI(
@@ -43,6 +63,7 @@ def create_app() -> FastAPI:
             "REST API серверної частини програмної системи «VeriMeet» "
             "для перетворення записів зустрічей на перевірювані знання та завдання."
         ),
+        openapi_tags=OPENAPI_TAGS,
         lifespan=_lifespan,
     )
 

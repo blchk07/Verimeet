@@ -6,12 +6,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TranscriptSegmentIn(BaseModel):
-    segment_index: int = Field(ge=0)
-    speaker_label: str | None = Field(default=None, max_length=64)
-    start_sec: float = Field(ge=0)
-    end_sec: float = Field(ge=0)
-    text: str = Field(min_length=1)
-    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    segment_index: int = Field(ge=0, description="Порядковий номер репліки (починаючи з 0).")
+    speaker_label: str | None = Field(default=None, max_length=64, description="Мітка або ім’я мовця.")
+    start_sec: float = Field(ge=0, description="Час початку репліки в секундах від старту запису.")
+    end_sec: float = Field(ge=0, description="Час завершення репліки в секундах (має бути >= start_sec).")
+    text: str = Field(min_length=1, description="Текст розпізнаної репліки.")
+    confidence: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Оцінка впевненості розпізнавання ASR (від 0 до 1).",
+    )
 
     @model_validator(mode="after")
     def check_interval(self) -> "TranscriptSegmentIn":
@@ -58,11 +63,13 @@ class TranscriptSearchHit(BaseModel):
 
 
 class SummaryItemIn(BaseModel):
-    section_type: Literal["key_point", "decision", "open_question"]
-    content: str = Field(min_length=1)
-    start_sec: float = Field(ge=0)
-    end_sec: float = Field(ge=0)
-    model_name: str | None = Field(default=None, max_length=64)
+    section_type: Literal["key_point", "decision", "open_question"] = Field(
+        description="Тип пункту підсумку: key_point (ключова теза), decision (рішення), open_question (відкрите питання)."
+    )
+    content: str = Field(min_length=1, description="Текст пункту підсумку.")
+    start_sec: float = Field(ge=0, description="Початок фрагмента аудіо в секундах.")
+    end_sec: float = Field(ge=0, description="Кінець фрагмента аудіо в секундах.")
+    model_name: str | None = Field(default=None, max_length=64, description="Назва моделі, яка сформувала пункт.")
 
     @model_validator(mode="after")
     def check_interval(self) -> "SummaryItemIn":
@@ -110,9 +117,17 @@ class SemanticSearchHit(BaseModel):
 
 
 class RagAskRequest(BaseModel):
-    question: str = Field(min_length=2, max_length=500)
-    meeting_id: uuid.UUID | None = None
-    top_k: int | None = Field(default=None, ge=1, le=20)
+    question: str = Field(min_length=2, max_length=500, description="Запитання природною мовою до архіву зустрічей.")
+    meeting_id: uuid.UUID | None = Field(
+        default=None,
+        description="Необов’язково: обмежити пошук однією конкретною зустріччю.",
+    )
+    top_k: int | None = Field(
+        default=None,
+        ge=1,
+        le=20,
+        description="Скільки найрелевантніших реплік взяти як контекст для відповіді (від 1 до 20).",
+    )
 
 
 class RagCitation(BaseModel):

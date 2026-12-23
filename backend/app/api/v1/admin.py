@@ -43,19 +43,19 @@ from app.services import (
 router = APIRouter(prefix="/admin", tags=["administration"])
 
 
-@router.get("/users", response_model=list[UserResponse])
+@router.get("/users", response_model=list[UserResponse], summary="Список користувачів (адмін)")
 def admin_list_users(
     request: Request,
-    role: Literal["admin", "organizer", "participant"] | None = Query(default=None),
-    is_active: bool | None = Query(default=None),
-    q: str | None = Query(default=None, max_length=100),
-    sort_by: Literal["name_asc", "name_desc", "created_desc"] = Query(default="name_asc"),
+    role: Literal["admin", "organizer", "participant"] | None = Query(default=None, description="Фільтр за роллю."),
+    is_active: bool | None = Query(default=None, description="Фільтр активних/заблокованих користувачів."),
+    q: str | None = Query(default=None, max_length=100, description="Пошук за email або іменем."),
+    sort_by: Literal["name_asc", "name_desc", "created_desc"] = Query(default="name_asc", description="Сортування з урахуванням української абетки (ґ, є, і, ї)."),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> list[UserResponse]:
-    """List users with role/status filters and Ukrainian/English locale collation."""
+    """Повертає список усіх користувачів із фільтрами та локалізованим сортуванням."""
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=admin_user.locale)
     users = admin_service.list_users_admin(
         db,
@@ -70,47 +70,52 @@ def admin_list_users(
     return [UserResponse.model_validate(u) for u in users]
 
 
-@router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/users",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Створити користувача з будь-якою роллю",
+)
 def admin_create_user(
     payload: AdminUserCreate,
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> UserResponse:
-    """Create a user account with any role including administrator."""
+    """Дозволяє адміністратору створювати облікові записи, включно з роллю admin."""
     created = admin_service.create_user_admin(db, payload, admin_user)
     return UserResponse.model_validate(created)
 
 
-@router.patch("/users/{user_id}", response_model=UserResponse)
+@router.patch("/users/{user_id}", response_model=UserResponse, summary="Змінити роль або статус користувача")
 def admin_update_user(
     user_id: uuid.UUID,
     payload: AdminUserUpdate,
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> UserResponse:
-    """Modify user role or active status with last-admin protection."""
+    """Змінює роль чи блокування (із захистом від видалення останнього адміністратора)."""
     updated = admin_service.update_user_admin(db, user_id, payload, admin_user)
     return UserResponse.model_validate(updated)
 
 
-@router.get("/settings", response_model=list[SystemSettingResponse])
+@router.get("/settings", response_model=list[SystemSettingResponse], summary="Системні налаштування")
 def admin_list_settings(
     _: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> list[SystemSettingResponse]:
-    """List system configuration parameters (weights, VAD threshold, limits, RAG config)."""
+    """Повертає системні параметри: ваги формули 2.2, поріг VAD, ліміти файлів, параметри RAG."""
     rows = settings_service.list_settings(db)
     return [SystemSettingResponse.model_validate(r) for r in rows]
 
 
-@router.put("/settings/{key}", response_model=SystemSettingUpdateResponse)
+@router.put("/settings/{key}", response_model=SystemSettingUpdateResponse, summary="Оновити системний параметр")
 def admin_update_setting(
     key: str,
     payload: SystemSettingUpdateRequest,
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> SystemSettingUpdateResponse:
-    """Update a system setting; updating priority_weights recalculates task scores."""
+    """Оновлює налаштування; при зміні priority_weights автоматично перераховує пріоритет усіх задач."""
     row, recalculated = settings_service.update_setting(
         db, key, payload.value, admin_user, description=payload.description
     )
@@ -120,18 +125,18 @@ def admin_update_setting(
     )
 
 
-@router.get("/audit-logs", response_model=list[AuditLogResponse])
+@router.get("/audit-logs", response_model=list[AuditLogResponse], summary="Журнал аудиту подій")
 def admin_list_audit_logs(
     request: Request,
-    action: str | None = Query(default=None, max_length=64),
-    entity_type: str | None = Query(default=None, max_length=64),
-    user_id: uuid.UUID | None = Query(default=None),
+    action: str | None = Query(default=None, max_length=64, description="Фільтр за назвою дії (наприклад, meeting.process)."),
+    entity_type: str | None = Query(default=None, max_length=64, description="Тип сутності (meeting, user, certificate тощо)."),
+    user_id: uuid.UUID | None = Query(default=None, description="Фільтр за користувачем."),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> list[AuditLogResponse]:
-    """Review immutable audit trail entries with localized timestamps."""
+    """Перегляд незмінного журналу дій системи з локалізованими часовими мітками."""
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=admin_user.locale)
     return admin_service.list_audit_logs(
         db,
@@ -145,53 +150,58 @@ def admin_list_audit_logs(
     )
 
 
-@router.get("/system/stats", response_model=SystemStatsResponse)
+@router.get("/system/stats", response_model=SystemStatsResponse, summary="Статистика системи та сховища")
 def admin_system_stats(
     request: Request,
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> SystemStatsResponse:
-    """Return system statistics, storage metrics, and Raspberry Pi MicroSD warnings."""
+    """Агрегована статистика, обсяг файлів та попередження щодо вільної пам’яті пристроїв MicroSD."""
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=admin_user.locale)
     return admin_service.get_system_stats(db, admin_user, storage, locale_override=locale)
 
 
-@router.post("/backups", response_model=BackupInfo, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/backups",
+    response_model=BackupInfo,
+    status_code=status.HTTP_201_CREATED,
+    summary="Створити резервну копію (ZIP + SHA-256)",
+)
 def admin_create_backup(
     request: Request,
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> BackupInfo:
-    """Create a SHA-256 verified ZIP backup of database tables and system settings."""
+    """Створює ZIP-архів таблиць БД і системних налаштувань із контрольною сумою SHA-256."""
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=admin_user.locale)
     return backup_service.create_backup(db, storage, admin_user, locale_override=locale)
 
 
-@router.get("/backups", response_model=list[BackupInfo])
+@router.get("/backups", response_model=list[BackupInfo], summary="Список резервних копій")
 def admin_list_backups(
     request: Request,
     admin_user: User = Depends(require_roles("admin")),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> list[BackupInfo]:
-    """List available ZIP backup archives."""
+    """Повертає перелік створених ZIP-бекапів."""
     locale = resolve_locale(request.headers.get("Accept-Language"), fallback=admin_user.locale)
     return backup_service.list_backups(storage, admin_user, locale_override=locale)
 
 
-@router.get("/backups/{backup_id}/download")
+@router.get("/backups/{backup_id}/download", summary="Завантажити ZIP-бекап")
 def admin_download_backup(
     backup_id: str,
     _: User = Depends(require_roles("admin")),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> FileResponse:
-    """Download a backup ZIP archive."""
+    """Завантажує вказаний архів резервної копії."""
     path = backup_service.get_backup_path(storage, backup_id)
     return FileResponse(path=path, media_type="application/zip", filename=path.name)
 
 
-@router.post("/backups/{backup_id}/restore", response_model=BackupRestoreResponse)
+@router.post("/backups/{backup_id}/restore", response_model=BackupRestoreResponse, summary="Відновити дані з бекапу")
 def admin_restore_backup(
     backup_id: str,
     payload: BackupRestoreRequest,
@@ -199,20 +209,20 @@ def admin_restore_backup(
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> BackupRestoreResponse:
-    """Verify SHA-256 checksum and restore settings or full database snapshot."""
+    """Перевіряє SHA-256 архіву та відновлює налаштування або повний знімок бази даних."""
     return backup_service.restore_backup(
         db, storage, backup_id, admin_user, scope=payload.scope
     )
 
 
-@router.get("/export")
+@router.get("/export", summary="Експорт даних системи (JSON / CSV)")
 def admin_export_data(
-    scope: Literal["settings", "meetings", "full"] = Query(default="full"),
-    format: Literal["json", "csv"] = Query(default="json"),
+    scope: Literal["settings", "meetings", "full"] = Query(default="full", description="Що експортувати: settings, meetings або full."),
+    format: Literal["json", "csv"] = Query(default="json", description="Формат файлу: json або UTF-8 csv."),
     _: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Export system settings or meetings archive in JSON or UTF-8 CSV."""
+    """Експортує налаштування та/або архів зустрічей у форматі JSON чи CSV."""
     data, media_type, filename = export_import_service.export_admin_data(
         db, scope=scope, fmt=format
     )
@@ -223,22 +233,22 @@ def admin_export_data(
     )
 
 
-@router.post("/import", response_model=AdminImportResponse)
+@router.post("/import", response_model=AdminImportResponse, summary="Імпорт даних із JSON")
 def admin_import_data(
     payload: AdminImportRequest,
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> AdminImportResponse:
-    """Import system settings and/or archived meetings from JSON payload."""
+    """Імпортує системні налаштування та/або зустрічі з JSON-пакета."""
     return export_import_service.import_admin_data(db, payload, admin_user)
 
 
-@router.get("/certificates", response_model=list[CertificateResponse])
+@router.get("/certificates", response_model=list[CertificateResponse], summary="Список сертифікатів X.509")
 def admin_list_certificates(
     _: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> list[CertificateResponse]:
-    """List X.509 CA, HTTPS server, and IoT mTLS certificates."""
+    """Перелік кореневих CA, серверних TLS та клієнтських mTLS сертифікатів IoT-пристроїв."""
     return certificate_service.list_certificates(db)
 
 
@@ -246,6 +256,7 @@ def admin_list_certificates(
     "/certificates/ca",
     response_model=CertificateInitCaResponse,
     status_code=status.HTTP_201_CREATED,
+    summary="Ініціалізувати кореневий CA",
 )
 def admin_init_ca(
     payload: CaInitRequest = Body(default_factory=CaInitRequest),
@@ -253,7 +264,7 @@ def admin_init_ca(
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> CertificateInitCaResponse:
-    """Initialize internal VeriMeet Root CA or return existing active CA."""
+    """Створює внутрішній VeriMeet Root CA або повертає вже активний."""
     cert, created = certificate_service.init_or_get_ca(
         db,
         storage,
@@ -268,6 +279,7 @@ def admin_init_ca(
     "/certificates/server",
     response_model=CertificateIssuedResponse,
     status_code=status.HTTP_201_CREATED,
+    summary="Випустити серверний TLS-сертифікат",
 )
 def admin_issue_server_certificate(
     payload: ServerCertIssueRequest = Body(default_factory=ServerCertIssueRequest),
@@ -275,7 +287,7 @@ def admin_issue_server_certificate(
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> CertificateIssuedResponse:
-    """Issue a TLS certificate for the VeriMeet HTTPS server."""
+    """Випускає TLS-сертифікат для HTTPS-сервера, підписаний VeriMeet Root CA."""
     return certificate_service.issue_server_certificate(
         db,
         storage,
@@ -291,6 +303,7 @@ def admin_issue_server_certificate(
     "/certificates/device/{device_id}",
     response_model=CertificateIssuedResponse,
     status_code=status.HTTP_201_CREATED,
+    summary="Випустити mTLS-сертифікат для IoT",
 )
 def admin_issue_device_certificate(
     device_id: uuid.UUID,
@@ -299,7 +312,7 @@ def admin_issue_device_certificate(
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> CertificateIssuedResponse:
-    """Issue an mTLS client certificate for a registered Raspberry Pi Zero 2 W."""
+    """Випускає клієнтський mTLS-сертифікат для конкретної плати Raspberry Pi."""
     return certificate_service.issue_device_certificate(
         db,
         storage,
@@ -309,14 +322,14 @@ def admin_issue_device_certificate(
     )
 
 
-@router.get("/certificates/{cert_id}/pem")
+@router.get("/certificates/{cert_id}/pem", summary="Завантажити публічний PEM-сертифікат")
 def admin_download_certificate_pem(
     cert_id: uuid.UUID,
     _: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
     storage: LocalFileStorage = Depends(get_storage),
 ) -> Response:
-    """Download public X.509 PEM certificate (private keys are never exposed here)."""
+    """Завантажує публічну частину X.509 сертифіката (приватні ключі ніколи не віддаються)."""
     pem_bytes, filename = certificate_service.get_certificate_pem(db, storage, cert_id)
     return Response(
         content=pem_bytes,
@@ -325,14 +338,14 @@ def admin_download_certificate_pem(
     )
 
 
-@router.post("/certificates/{cert_id}/revoke", response_model=CertificateResponse)
+@router.post("/certificates/{cert_id}/revoke", response_model=CertificateResponse, summary="Відкликати сертифікат")
 def admin_revoke_certificate(
     cert_id: uuid.UUID,
     payload: CertificateRevokeRequest = Body(default_factory=CertificateRevokeRequest),
     admin_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> CertificateResponse:
-    """Revoke an active X.509 certificate and log the event in audit_log."""
+    """Відкликає активний X.509 сертифікат і записує подію в журнал аудиту."""
     return certificate_service.revoke_certificate(
         db, cert_id, admin_user, reason=payload.reason
     )
