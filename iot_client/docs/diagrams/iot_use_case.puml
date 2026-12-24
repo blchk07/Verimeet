@@ -1,0 +1,67 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam dpi 150
+skinparam shadowing false
+skinparam roundcorner 8
+
+actor "Організатор зустрічі" as Organizer
+actor "Учасник зустрічі" as Participant
+actor "Мобільний застосунок\n(Android)" as Android
+actor "Серверна частина\n(VeriMeet Backend)" as Backend
+actor "Апаратні модулі\n(GPIO, мікрофон, MicroSD)" as HW
+
+rectangle "IoT-клієнт ПС «VeriMeet» (Raspberry Pi Zero 2 W)" {
+  usecase "Запуск, пауза, відновлення та\nзавершення запису кнопкою" as UC_Button
+  usecase "Візуальна перевірка стану\nзапису (світлодіод, LE-1)" as UC_Led
+  usecase "Керування записом та\nпідтвердження згоди" as UC_RemoteCtrl
+  usecase "Фіксація мітки «Важливий момент»\nз урахуванням пауз (ф. 2.4)" as UC_Marker
+  usecase "Завантаження локальних\nWAV-блоків після офлайн-роботи" as UC_DownloadWav
+  usecase "Калібрування локального\nгодинника пристрою" as UC_TimeSync
+
+  usecase "Аналіз енергії сигналу та\nадаптивного VAD (ф. 2.1)" as UC_Dsp
+  usecase "Локальне блочне збереження\nаудіо та черги синхронізації" as UC_Storage
+  usecase "Аварійне відновлення\nнедозакритих WAV-файлів" as UC_Recover
+
+  usecase "Первинна прив’язка пристрою\nдо акаунта організатора" as UC_Provision
+  usecase "Налаштування параметрів\nпристрою (аудіо, мережа, мова)" as UC_Config
+  usecase "Експорт, імпорт і скидання\nконфігурації (маскування секретів)" as UC_ConfigIO
+  usecase "Ротація локального\nключа доступу" as UC_RotateKey
+
+  usecase "Надсилання стану пристрою\n(пам’ять MicroSD, індикатор)" as UC_Heartbeat
+  usecase "Синхронізація сесій, WAV-блоків,\nпауз і міток (HTTPS / SHA-256)" as UC_Sync
+}
+
+Organizer --> UC_Button
+Organizer --> UC_Led
+Organizer --> UC_Provision
+Organizer --> UC_Config
+Organizer --> UC_ConfigIO
+Organizer --> UC_RotateKey
+
+Participant --> UC_Button
+Participant --> UC_Led
+
+Android --> UC_RemoteCtrl
+Android --> UC_Marker
+Android --> UC_DownloadWav
+Android --> UC_TimeSync
+Android --> UC_Config
+Android --> UC_Provision
+
+UC_RemoteCtrl ..> UC_Led : <<include>>
+UC_Button ..> UC_Led : <<include>>
+UC_RemoteCtrl ..> UC_Dsp : <<include>>
+UC_Button ..> UC_Dsp : <<include>>
+UC_RemoteCtrl ..> UC_Storage : <<include>>
+UC_Button ..> UC_Storage : <<include>>
+UC_Recover ..> UC_Storage : <<extend>>
+
+UC_Dsp --> HW
+UC_Storage --> HW
+UC_Led --> HW
+UC_Button --> HW
+
+UC_Heartbeat --> Backend
+UC_Sync --> Backend
+@enduml

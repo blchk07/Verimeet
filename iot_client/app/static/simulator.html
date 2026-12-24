@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VeriMeet IoT — Панель керування пристроєм</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --border: #d8dee6;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --ok: #16a34a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+    }
+
+    h2 {
+      margin: 0 0 4px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card-note {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .subtitle {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+
+    .row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .row:last-child {
+      margin-bottom: 0;
+    }
+
+    .field {
+      flex: 1;
+      min-width: 130px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fff;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    input:focus,
+    select:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.2);
+      border-color: var(--primary);
+    }
+
+    button {
+      padding: 7px 12px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    button.secondary:hover {
+      background: #f1f5f9;
+    }
+
+    button.danger {
+      background: var(--danger);
+    }
+
+    button.danger:hover {
+      background: #b91c1c;
+    }
+
+    button.ok {
+      background: var(--ok);
+    }
+
+    button.ok:hover {
+      background: #15803d;
+    }
+
+    button.warn {
+      background: var(--warn);
+    }
+
+    button.warn:hover {
+      background: #b45309;
+    }
+
+    button.small {
+      padding: 3px 8px;
+      font-size: 12px;
+    }
+
+    a.link {
+      color: var(--primary);
+      font-size: 12.5px;
+      text-decoration: none;
+    }
+
+    a.link:hover {
+      text-decoration: underline;
+    }
+
+    .status-bar {
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+    }
+
+    .status-bar.error {
+      border-color: #fca5a5;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .led-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #f9fafb;
+    }
+
+    .led {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #cbd2d9;
+      border: 1px solid #9aa5b1;
+      flex-shrink: 0;
+    }
+
+    .led.recording {
+      background: var(--danger);
+      border-color: #991b1b;
+    }
+
+    .led.paused {
+      background: var(--warn);
+      border-color: #92400e;
+      animation: blink 1.2s infinite;
+    }
+
+    .led.error {
+      background: var(--danger);
+      border-color: #7f1d1d;
+      animation: blink 0.35s infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0.25; }
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+
+    .kv span {
+      color: var(--muted);
+    }
+
+    .kv strong {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+
+    .meter {
+      height: 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #eef2f6;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.15s linear;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: #f1f5f9;
+      color: var(--text);
+    }
+
+    .badge.warn-text {
+      border-color: #fcd34d;
+      background: #fffbeb;
+      color: #92400e;
+    }
+
+    .actions-cell {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    td.mono {
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 13px;
+      padding: 8px 0;
+    }
+
+    .sub-section {
+      border-top: 1px solid var(--border);
+      margin-top: 12px;
+      padding-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="card header">
+      <div>
+        <h1>VeriMeet IoT — Raspberry Pi Zero 2 W</h1>
+        <div class="subtitle" data-i18n="subtitle">Локальна консоль діагностики, тестування та налаштування пристрою</div>
+      </div>
+      <div class="row" style="margin:0; align-items:flex-end;">
+        <div class="field" style="min-width:210px;">
+          <label for="apiKey" data-i18n="apiKeyLabel">Ключ локального API (X-Local-Api-Key)</label>
+          <input id="apiKey" type="password" value="verimeet-local-dev-key" />
+        </div>
+        <button id="btnApplyKey" class="secondary" data-i18n="apply">Застосувати</button>
+      </div>
+    </header>
+
+    <div id="statusBar" class="status-bar" data-i18n="ready">Готово до роботи.</div>
+
+    <section class="grid">
+      <div class="card">
+        <h2 data-i18n="hwTitle">Фізична плата (Raspberry Pi Zero 2 W · gpiozero)</h2>
+        <p class="card-note" data-i18n="hwNote">Емуляція кнопки GPIO17 і світлодіода GPIO27 через MockFactory + реальний залишок пам’яті.</p>
+        <div class="led-row">
+          <div id="led" class="led" aria-label="GPIO27 LED"></div>
+          <div>
+            <strong id="stateLabel">—</strong>
+            <div class="subtitle" id="ledInfo">—</div>
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnGpio" class="secondary" data-i18n="btnGpio">Кнопка GPIO17 (старт/пауза)</button>
+          <button id="btnGpioHold" class="secondary" data-i18n="btnGpioHold">Утримати GPIO17 (2с — Стоп)</button>
+          <button id="btnPause" class="warn" data-i18n="pause">Пауза</button>
+          <button id="btnResume" class="ok" data-i18n="resume">Продовжити</button>
+          <button id="btnStop" class="danger" data-i18n="stop">Зупинити</button>
+        </div>
+        <div class="kv">
+          <span data-i18n="microSd">Вільне місце на MicroSD</span><strong id="sdText">—</strong>
+          <span data-i18n="sdRem">Орієнтовний залишок запису</span><strong id="sdMin">—</strong>
+          <span data-i18n="micRange">Дистанція до мікрофона</span><strong id="micRange">—</strong>
+          <span data-i18n="syncStatus">Стан синхронізації</span><strong id="syncStatus">—</strong>
+          <span data-i18n="queue">Черга SQLite (сесії / блоки / мітки)</span><strong id="queueText">—</strong>
+          <span data-i18n="deviceTime">Локальний час пристрою</span><strong id="deviceTime">—</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="dspTitle">Аналіз аудіосигналу / VAD (формула 2.1)</h2>
+        <p class="card-note" data-i18n="dspNote">Розраховується на самому пристрої для кожного 20-мс фрейму (USB-мікрофон → sounddevice → numpy).</p>
+        <div class="meter"><div id="rmsBar" class="meter-fill"></div></div>
+        <div class="kv">
+          <span data-i18n="rms">Енергія сигналу (E_RMS)</span><strong id="rmsVal">0.0000</strong>
+          <span data-i18n="dbfs">Рівень (dBFS)</span><strong id="dbfsVal">-180.0 dBFS</strong>
+          <span data-i18n="noiseFloor">Рівень фонового шуму</span><strong id="noiseVal">0.0000</strong>
+          <span data-i18n="threshold">Адаптивний поріг VAD</span><strong id="thrVal">0.0200</strong>
+          <span data-i18n="snr">Співвідношення сигнал/шум (SNR)</span><strong id="snrVal">0.0 dB</strong>
+          <span data-i18n="vadState">Детекція мовлення / Якість</span><strong id="qualVal">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2 data-i18n="controlTitle">Емуляція смартфона → Local API (:8080)</h2>
+        <p class="card-note" data-i18n="controlNote">На самій платі немає екрана: ця панель імітує запити майбутнього Android-додатка по Wi-Fi.</p>
+        <div class="row">
+          <div class="field">
+            <label for="meetTitle" data-i18n="meetTitleLabel">Назва зустрічі</label>
+            <input id="meetTitle" value="Планування спринту" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="meetParts" data-i18n="meetPartsLabel">Присутні в кімнаті (GDPR-згода, через кому)</label>
+            <input id="meetParts" value="Максим, Олена" />
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnStartConsent" class="ok" data-i18n="startConsent">Почати зі згодою</button>
+          <button id="btnStartNoConsent" class="danger" data-i18n="startNoConsent">Тест без згоди (LE-1)</button>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="markerLabel" data-i18n="markerLabelTitle">Підпис важливого моменту</label>
+            <input id="markerLabel" data-i18n-placeholder="markerPlaceholder" placeholder="Наприклад: узгодили бюджет" />
+          </div>
+          <button id="btnMarker" data-i18n="addMarker">Додати мітку (ф. 2.4)</button>
+        </div>
+        <div class="row">
+          <button id="btnToggleNet" class="secondary">Перевести в Офлайн</button>
+          <button id="btnSync" data-i18n="syncNow">Синхронізувати зараз</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 data-i18n="cfgTitle">Налаштування IoT-пристрою</h2>
+        <p class="card-note" data-i18n="cfgNote">Параметри роботи, безпеки, аудіо та локалізації (зберігаються у device_config.json).</p>
+        <div class="row">
+          <div class="field">
+            <label for="cfgServer" data-i18n="cfgServerLabel">Адреса сервера</label>
+            <input id="cfgServer" />
+          </div>
+          <div class="field">
+            <label for="cfgToken" data-i18n="cfgTokenLabel">Токен пристрою</label>
+            <input id="cfgToken" data-i18n-placeholder="cfgTokenPlaceholder" placeholder="залиште **** для збереження" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="cfgAudio" data-i18n="cfgAudioLabel">Джерело аудіо</label>
+            <select id="cfgAudio">
+              <option value="synthetic" data-i18n="srcSynthetic">Синтетичний сигнал</option>
+              <option value="microphone" data-i18n="srcMic">Мікрофон</option>
+              <option value="wav_file" data-i18n="srcWav">WAV-файл</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgMicDevice" data-i18n="cfgMicLabel">Мікрофон / пристрій вводу</label>
+            <select id="cfgMicDevice">
+              <option value="" data-i18n="micDefault">Системний за замовчуванням</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="cfgChunk" data-i18n="cfgChunkLabel">Блок WAV (с)</label>
+            <input id="cfgChunk" type="number" min="2" max="300" />
+          </div>
+          <div class="field">
+            <label for="cfgVad" data-i18n="cfgVadLabel">Поріг VAD</label>
+            <input id="cfgVad" type="number" step="0.005" min="0.005" max="1" />
+          </div>
+          <div class="field">
+            <label for="cfgSimSd" data-i18n="cfgSimSdLabel">Тестова MicroSD (МБ)</label>
+            <input id="cfgSimSd" type="number" min="0" data-i18n-placeholder="cfgSimSdPlaceholder" placeholder="порожньо = реальна" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="cfgLocale" data-i18n="cfgLocaleLabel">Мова інтерфейсу</label>
+            <select id="cfgLocale">
+              <option value="uk">Українська (uk)</option>
+              <option value="en">English (en)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgUnits" data-i18n="cfgUnitsLabel">Система одиниць</label>
+            <select id="cfgUnits">
+              <option value="metric" data-i18n="unitMetric">Метрична (МБ, м)</option>
+              <option value="imperial" data-i18n="unitImperial">Імперська (MiB, ft)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnSaveCfg" data-i18n="saveCfg">Зберегти</button>
+          <button id="btnReloadCfg" class="secondary" data-i18n="reloadCfg">Оновити</button>
+          <button id="btnResetCfg" class="warn" data-i18n="resetCfg">Скинути налаштування</button>
+        </div>
+        <div class="sub-section">
+          <div class="subtitle" style="margin-bottom:6px; font-weight:600; color:var(--text);" data-i18n="pairTitle">Швидка прив'язка до сервера (тест)</div>
+          <div class="row">
+            <div class="field">
+              <label for="pairEmail" data-i18n="pairEmailLabel">Email організатора</label>
+              <input id="pairEmail" type="email" placeholder="owner@nure.ua" />
+            </div>
+            <div class="field">
+              <label for="pairPass" data-i18n="pairPassLabel">Пароль</label>
+              <input id="pairPass" type="password" />
+            </div>
+            <button id="btnPair" class="ok" data-i18n="pairBtn">Прив'язати</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 style="margin:0;" data-i18n="queueTitle">Локальна черга записів (SQLite WAL)</h2>
+        <a id="backendDocsLink" class="link" href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener" data-i18n="openBackendDocs">Відкрити сервер /docs (транскрипт і підсумки) →</a>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th data-i18n="colTitle">Назва</th>
+              <th data-i18n="colState">Стан</th>
+              <th data-i18n="colChunks">Блоки WAV</th>
+              <th data-i18n="colMarkers">Мітки</th>
+              <th data-i18n="colPauses">Паузи</th>
+              <th data-i18n="colRemote">ID на сервері</th>
+              <th data-i18n="colAction">Дії</th>
+            </tr>
+          </thead>
+          <tbody id="sessionsBody"></tbody>
+        </table>
+      </div>
+      <div id="emptyQueue" class="empty" data-i18n="emptyQueue" style="display:none;">Локальна черга порожня.</div>
+    </section>
+  </main>
+
+  <script>
+    const I18N = {
+      uk: {
+        subtitle: "Локальна консоль діагностики, тестування та налаштування пристрою",
+        apiKeyLabel: "Ключ локального API (X-Local-Api-Key)",
+        apply: "Застосувати",
+        ready: "Готово до роботи.",
+        hwTitle: "Фізична плата (Raspberry Pi Zero 2 W · gpiozero)",
+        hwNote: "Емуляція кнопки GPIO17 і світлодіода GPIO27 через MockFactory + реальний залишок пам’яті.",
+        btnGpio: "Кнопка GPIO17 (старт/пауза)",
+        btnGpioHold: "Утримати GPIO17 (2с — Стоп)",
+        pause: "Пауза",
+        resume: "Продовжити",
+        stop: "Зупинити",
+        microSd: "Вільне місце на MicroSD",
+        sdRem: "Орієнтовний залишок запису",
+        micRange: "Дистанція до мікрофона",
+        syncStatus: "Стан синхронізації",
+        queue: "Черга SQLite (сесії / блоки / мітки)",
+        deviceTime: "Локальний час пристрою",
+        dspTitle: "Аналіз аудіосигналу / VAD (формула 2.1)",
+        dspNote: "Розраховується на самому пристрої для кожного 20-мс фрейму (USB-мікрофон → sounddevice → numpy).",
+        rms: "Енергія сигналу (E_RMS)",
+        dbfs: "Рівень (dBFS)",
+        noiseFloor: "Рівень фонового шуму",
+        threshold: "Адаптивний поріг VAD",
+        snr: "Співвідношення сигнал/шум (SNR)",
+        vadState: "Детекція мовлення / Якість",
+        controlTitle: "Емуляція смартфона → Local API (:8080)",
+        controlNote: "На самій платі немає екрана: ця панель імітує запити майбутнього Android-додатка по Wi-Fi.",
+        meetTitleLabel: "Назва зустрічі",
+        meetPartsLabel: "Присутні в кімнаті (GDPR-згода, через кому)",
+        startConsent: "Почати зі згодою",
+        startNoConsent: "Тест без згоди (LE-1)",
+        markerLabelTitle: "Підпис важливого моменту",
+        markerPlaceholder: "Наприклад: узгодили бюджет",
+        addMarker: "Додати мітку (ф. 2.4)",
+        goOffline: "Перевести в Офлайн",
+        goOnline: "Повернути в Онлайн",
+        syncNow: "Синхронізувати зараз",
+        cfgTitle: "Налаштування IoT-пристрою",
+        cfgNote: "Параметри роботи, безпеки, аудіо та локалізації (зберігаються у device_config.json).",
+        cfgServerLabel: "Адреса сервера",
+        cfgTokenLabel: "Токен пристрою",
+        cfgTokenPlaceholder: "залиште **** для збереження",
+        cfgAudioLabel: "Джерело аудіо",
+        srcSynthetic: "Синтетичний сигнал",
+        srcMic: "Мікрофон",
+        srcWav: "WAV-файл",
+        cfgMicLabel: "Мікрофон / пристрій вводу",
+        micDefault: "Системний за замовчуванням",
+        cfgChunkLabel: "Блок WAV (с)",
+        cfgVadLabel: "Поріг VAD",
+        cfgLocaleLabel: "Мова інтерфейсу",
+        cfgUnitsLabel: "Система одиниць",
+        unitMetric: "Метрична (МБ, м)",
+        unitImperial: "Імперська (MiB, ft)",
+        cfgSimSdLabel: "Тестова MicroSD (МБ)",
+        cfgSimSdPlaceholder: "порожньо = реальна",
+        saveCfg: "Зберегти",
+        reloadCfg: "Оновити",
+        resetCfg: "Скинути налаштування",
+        pairTitle: "Швидка прив'язка до сервера (тест)",
+        pairEmailLabel: "Email організатора",
+        pairPassLabel: "Пароль",
+        pairBtn: "Прив'язати",
+        queueTitle: "Локальна черга записів (SQLite WAL)",
+        openBackendDocs: "Відкрити сервер /docs (транскрипт і підсумки) →",
+        colTitle: "Назва",
+        colState: "Стан",
+        colChunks: "Блоки WAV",
+        colMarkers: "Мітки",
+        colPauses: "Паузи",
+        colRemote: "ID на сервері",
+        colAction: "Дії",
+        emptyQueue: "Локальна черга порожня.",
+        downloadWav: "Завантажити WAV",
+        copyId: "Копіювати ID",
+        copied: "ID скопійовано:",
+        minUnit: "хв",
+        online: "Онлайн",
+        offline: "Офлайн",
+        speech: "Мовлення",
+        silence: "Тиша",
+        lowFlag: "мало місця",
+        pendingShort: "не відпр.",
+        states: {
+          idle: "Очікування",
+          recording: "Йде запис",
+          paused: "Пауза",
+          low_storage: "Мало пам'яті",
+          error: "Помилка",
+          completed: "Готово до відпр.",
+          synced: "Синхронізовано"
+        },
+        ledModes: { off: "вимк.", recording: "горить", paused: "повільно блимає", error: "швидко блимає" },
+        qualities: { good: "Добра", noisy: "Шумно", too_quiet: "Тихо", silent: "Тиша" },
+        syncNames: {
+          idle: "Очікування",
+          ok: "Синхронізовано",
+          offline: "Офлайн-режим",
+          unprovisioned: "Не налаштовано токен",
+          auth_error: "Помилка токена (401/403)",
+          offline_backoff: "Повторна спроба (backoff)"
+        }
+      },
+      en: {
+        subtitle: "Local device diagnostics, testing, and configuration console",
+        apiKeyLabel: "Local API Key (X-Local-Api-Key)",
+        apply: "Apply",
+        ready: "Ready.",
+        hwTitle: "Physical Board (Raspberry Pi Zero 2 W · gpiozero)",
+        hwNote: "Emulates GPIO17 button and GPIO27 LED via MockFactory + real disk storage check.",
+        btnGpio: "GPIO17 Press (start/pause)",
+        btnGpioHold: "Hold GPIO17 (2s — Stop)",
+        pause: "Pause",
+        resume: "Resume",
+        stop: "Stop",
+        microSd: "MicroSD Free Space",
+        sdRem: "Estimated Recording Time",
+        micRange: "Microphone Range",
+        syncStatus: "Sync Status",
+        queue: "SQLite Queue (sessions / chunks / markers)",
+        deviceTime: "Device Local Time",
+        dspTitle: "Audio DSP / VAD (Formula 2.1)",
+        dspNote: "Computed on the device per 20 ms frame (USB mic → sounddevice → numpy).",
+        rms: "Signal Energy (E_RMS)",
+        dbfs: "Level (dBFS)",
+        noiseFloor: "Noise Floor",
+        threshold: "Adaptive VAD Threshold",
+        snr: "Signal-to-Noise Ratio (SNR)",
+        vadState: "Speech Detection / Quality",
+        controlTitle: "Smartphone Emulation → Local API (:8080)",
+        controlNote: "The board has no screen: this panel mimics future Android app requests over Wi-Fi.",
+        meetTitleLabel: "Meeting Title",
+        meetPartsLabel: "Attendees in room (GDPR consent, comma-separated)",
+        startConsent: "Start with Consent",
+        startNoConsent: "Test without Consent (LE-1)",
+        markerLabelTitle: "Important Moment Label",
+        markerPlaceholder: "Example: budget approved",
+        addMarker: "Add Marker (f. 2.4)",
+        goOffline: "Switch to Offline",
+        goOnline: "Switch to Online",
+        syncNow: "Sync Now",
+        cfgTitle: "IoT Device Configuration",
+        cfgNote: "Runtime, security, audio, and localization settings (persisted in device_config.json).",
+        cfgServerLabel: "Server URL",
+        cfgTokenLabel: "Device Token",
+        cfgTokenPlaceholder: "keep **** to preserve",
+        cfgAudioLabel: "Audio Source",
+        srcSynthetic: "Synthetic signal",
+        srcMic: "Microphone",
+        srcWav: "WAV file",
+        cfgMicLabel: "Microphone / Input Device",
+        micDefault: "System default",
+        cfgChunkLabel: "WAV Chunk (s)",
+        cfgVadLabel: "VAD Threshold",
+        cfgLocaleLabel: "Interface Language",
+        cfgUnitsLabel: "Unit System",
+        unitMetric: "Metric (MB, m)",
+        unitImperial: "Imperial (MiB, ft)",
+        cfgSimSdLabel: "Simulated MicroSD (MB)",
+        cfgSimSdPlaceholder: "empty = real disk",
+        saveCfg: "Save",
+        reloadCfg: "Reload",
+        resetCfg: "Reset Defaults",
+        pairTitle: "Quick Server Pairing (test)",
+        pairEmailLabel: "Organizer Email",
+        pairPassLabel: "Password",
+        pairBtn: "Pair Device",
+        queueTitle: "Local Recording Queue (SQLite WAL)",
+        openBackendDocs: "Open Backend /docs (transcript & summary) →",
+        colTitle: "Title",
+        colState: "State",
+        colChunks: "WAV Chunks",
+        colMarkers: "Markers",
+        colPauses: "Pauses",
+        colRemote: "Server ID",
+        colAction: "Actions",
+        emptyQueue: "Local queue is empty.",
+        downloadWav: "Download WAV",
+        copyId: "Copy ID",
+        copied: "ID copied:",
+        minUnit: "min",
+        online: "Online",
+        offline: "Offline",
+        speech: "Speech",
+        silence: "Silence",
+        lowFlag: "low",
+        pendingShort: "pending",
+        states: {
+          idle: "Idle",
+          recording: "Recording",
+          paused: "Paused",
+          low_storage: "Low storage",
+          error: "Error",
+          completed: "Queued",
+          synced: "Synced"
+        },
+        ledModes: { off: "off", recording: "solid on", paused: "slow blink", error: "fast blink" },
+        qualities: { good: "Good", noisy: "Noisy", too_quiet: "Too quiet", silent: "Silent" },
+        syncNames: {
+          idle: "Idle",
+          ok: "OK",
+          offline: "Offline",
+          unprovisioned: "Token not set",
+          auth_error: "Auth error (401/403)",
+          offline_backoff: "Retrying (backoff)"
+        }
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    let currentLocale = "uk";
+    let lastOffline = false;
+
+    const savedKey = localStorage.getItem("vm_local_key");
+    if (savedKey) {
+      $("apiKey").value = savedKey;
+    }
+
+    function dict() {
+      return I18N[currentLocale] || I18N.uk;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[ch]));
+    }
+
+    function updateNetButton() {
+      const d = dict();
+      $("btnToggleNet").textContent = lastOffline ? d.goOnline : d.goOffline;
+    }
+
+    function applyLocale(locale) {
+      currentLocale = locale === "en" ? "en" : "uk";
+      document.documentElement.lang = currentLocale;
+      const d = dict();
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.dataset.i18n;
+        if (d[key]) el.textContent = d[key];
+      });
+      document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+        const key = el.dataset.i18nPlaceholder;
+        if (d[key]) el.placeholder = d[key];
+      });
+      updateNetButton();
+    }
+
+    function showStatus(text, isError = false) {
+      const bar = $("statusBar");
+      bar.textContent = text;
+      bar.className = isError ? "status-bar error" : "status-bar";
+    }
+
+    function authHeaders(extra = {}) {
+      return {
+        "X-Local-Api-Key": $("apiKey").value.trim(),
+        "Accept-Language": currentLocale,
+        ...extra
+      };
+    }
+
+    async function api(path, method = "GET", body = null) {
+      const headers = body !== null
+        ? authHeaders({ "Content-Type": "application/json" })
+        : authHeaders();
+      const response = await fetch(path, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : undefined
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        showStatus(`HTTP ${response.status}: ${data.detail || data.error_code || "Error"}`, true);
+        return null;
+      }
+      if (method !== "GET") {
+        showStatus(`OK (${response.status}): ${path}`);
+      }
+      await refresh();
+      return data;
+    }
+
+    async function loadAudioDevices(selectedIndex) {
+      const res = await fetch("/local/audio-devices", { headers: authHeaders() });
+      if (!res.ok) return;
+      const devices = await res.json();
+      const select = $("cfgMicDevice");
+      const defaultOpt = `<option value="">${escapeHtml(dict().micDefault)}</option>`;
+      const opts = devices.map((dev) => {
+        const mark = dev.is_default ? " ★" : "";
+        return `<option value="${dev.index}">[${dev.index}] ${escapeHtml(dev.name)} (${dev.default_samplerate} Hz)${mark}</option>`;
+      });
+      select.innerHTML = defaultOpt + opts.join("");
+      select.value = selectedIndex === null || selectedIndex === undefined ? "" : String(selectedIndex);
+    }
+
+    async function downloadChunk(sessionId, chunkIndex) {
+      const response = await fetch(
+        `/local/sessions/${encodeURIComponent(sessionId)}/chunks/${chunkIndex}/download`,
+        { headers: authHeaders() }
+      );
+      if (!response.ok) {
+        showStatus(`HTTP ${response.status}: WAV`, true);
+        return;
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${sessionId}_chunk_${chunkIndex}.wav`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function loadConfig() {
+      const cfg = await api("/local/config");
+      if (!cfg) return;
+      applyLocale(cfg.locale || "uk");
+      const serverUrl = (cfg.server_url || "http://127.0.0.1:8000").replace(/\/+$/, "");
+      $("cfgServer").value = serverUrl;
+      $("backendDocsLink").href = `${serverUrl}/docs`;
+      $("cfgToken").value = cfg.device_token || "";
+      $("cfgAudio").value = cfg.audio_source || "synthetic";
+      $("cfgChunk").value = cfg.chunk_duration_sec ?? 30;
+      $("cfgVad").value = cfg.vad_base_threshold ?? 0.02;
+      $("cfgLocale").value = cfg.locale || "uk";
+      $("cfgUnits").value = cfg.unit_system || "metric";
+      $("cfgSimSd").value = cfg.simulated_free_storage_mb ?? "";
+      await loadAudioDevices(cfg.input_device_index);
+    }
+
+    async function saveConfig() {
+      const micVal = $("cfgMicDevice").value;
+      const patch = {
+        server_url: $("cfgServer").value.trim(),
+        audio_source: $("cfgAudio").value,
+        input_device_index: micVal === "" ? null : Number(micVal),
+        chunk_duration_sec: Number($("cfgChunk").value),
+        vad_base_threshold: Number($("cfgVad").value),
+        locale: $("cfgLocale").value,
+        unit_system: $("cfgUnits").value,
+        simulated_free_storage_mb: $("cfgSimSd").value === "" ? null : Number($("cfgSimSd").value)
+      };
+      const tokenVal = $("cfgToken").value.trim();
+      if (tokenVal) patch.device_token = tokenVal;
+      const updated = await api("/local/config", "PATCH", patch);
+      if (updated) await loadConfig();
+    }
+
+    async function startSession(consentConfirmed) {
+      const participants = $("meetParts").value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+      await api("/local/session/start", "POST", {
+        title: $("meetTitle").value.trim() || "Зустріч",
+        participants,
+        consent_confirmed: consentConfirmed,
+        consent_method: "android_app",
+        language: $("cfgLocale").value || "uk"
+      });
+    }
+
+    async function addMarker() {
+      const label = $("markerLabel").value.trim() || "Важливий момент";
+      const created = await api("/local/session/markers", "POST", { label });
+      if (created) {
+        $("markerLabel").value = "";
+        showStatus(`Мітку додано: ${created.timecode} (${created.offset_sec} s)`);
+      }
+    }
+
+    async function refresh() {
+      const statusRes = await fetch("/local/status", { headers: authHeaders() });
+      if (!statusRes.ok) return;
+      const s = await statusRes.json();
+      const d = dict();
+      if (s.localization && s.localization.locale && s.localization.locale !== currentLocale) {
+        applyLocale(s.localization.locale);
+      }
+
+      lastOffline = Boolean(s.offline_mode);
+      updateNetButton();
+
+      const ledClass = s.led_mode === "off" ? "led" : `led ${s.led_mode}`;
+      $("led").className = ledClass;
+
+      const stateText = d.states[s.state] || s.state;
+      const netText = s.offline_mode ? d.offline : d.online;
+      $("stateLabel").textContent = `${stateText} — ${netText}`;
+
+      const ledText = d.ledModes[s.led_mode] || s.led_mode;
+      $("ledInfo").textContent = `GPIO27 LED: ${ledText} | ${s.hardware_mode} | ${s.audio_source}`;
+
+      $("sdText").innerHTML = s.low_storage_warning
+        ? `${escapeHtml(s.storage_free_formatted)} <span class="badge warn-text">${d.lowFlag}</span>`
+        : escapeHtml(s.storage_free_formatted);
+      $("sdMin").textContent = `${s.estimated_remaining_min} ${d.minUnit}`;
+      $("micRange").textContent = s.recommended_mic_range;
+      const rawSync = s.sync ? s.sync.sync_status : "idle";
+      $("syncStatus").textContent = d.syncNames[rawSync] || rawSync;
+      $("queueText").textContent = `${s.queue.sessions_pending} / ${s.queue.chunks_pending} / ${s.queue.markers_pending}`;
+      $("deviceTime").textContent = s.localization ? (s.localization.device_time_local || "—") : "—";
+
+      const dsp = s.dsp;
+      $("rmsBar").style.width = `${Math.min(100, Math.round(dsp.rms_energy * 250))}%`;
+      $("rmsVal").textContent = dsp.rms_energy.toFixed(4);
+      $("dbfsVal").textContent = `${dsp.dbfs.toFixed(1)} dBFS`;
+      $("noiseVal").textContent = dsp.noise_floor_rms.toFixed(4);
+      $("thrVal").textContent = dsp.adaptive_threshold.toFixed(4);
+      $("snrVal").textContent = `${dsp.snr_db.toFixed(1)} dB`;
+      const speechText = dsp.is_speech ? d.speech : d.silence;
+      const qualText = d.qualities[dsp.quality_status] || dsp.quality_status;
+      $("qualVal").textContent = `${speechText} / ${qualText}`;
+
+      const queueRes = await fetch("/local/sessions", { headers: authHeaders() });
+      if (!queueRes.ok) return;
+      const sessions = await queueRes.json();
+      $("emptyQueue").style.display = sessions.length === 0 ? "block" : "none";
+      $("sessionsBody").innerHTML = sessions.map((item) => {
+        const sid = escapeHtml(item.local_session_id);
+        const st = escapeHtml(d.states[item.state] || item.state);
+        const fullRemote = item.remote_meeting_id ? escapeHtml(item.remote_meeting_id) : "";
+        const shortRemote = fullRemote ? fullRemote.slice(0, 8) : "—";
+        const btns = [];
+        if (item.chunks_count > 0) {
+          btns.push(`<button class="secondary small" data-dl-sid="${sid}" data-dl-idx="0">${d.downloadWav}</button>`);
+        }
+        if (fullRemote) {
+          btns.push(`<button class="secondary small" data-copy-id="${fullRemote}">${d.copyId}</button>`);
+        }
+        return `
+          <tr>
+            <td class="mono">${sid}</td>
+            <td>${escapeHtml(item.title)}</td>
+            <td><span class="badge">${st}</span></td>
+            <td class="mono">${item.chunks_count} (${item.unsynced_chunks_count} ${d.pendingShort})</td>
+            <td class="mono">${item.markers_count}</td>
+            <td class="mono">${item.pauses_count}</td>
+            <td class="mono" title="${fullRemote}">${shortRemote}</td>
+            <td><div class="actions-cell">${btns.length ? btns.join("") : "—"}</div></td>
+          </tr>`;
+      }).join("");
+    }
+
+    $("sessionsBody").addEventListener("click", async (event) => {
+      const dlBtn = event.target.closest("[data-dl-sid]");
+      if (dlBtn) {
+        downloadChunk(dlBtn.dataset.dlSid, Number(dlBtn.dataset.dlIdx));
+        return;
+      }
+      const copyBtn = event.target.closest("[data-copy-id]");
+      if (copyBtn) {
+        const id = copyBtn.dataset.copyId;
+        await navigator.clipboard.writeText(id).catch(() => {});
+        showStatus(`${dict().copied} ${id}`);
+      }
+    });
+
+    $("btnApplyKey").addEventListener("click", () => {
+      localStorage.setItem("vm_local_key", $("apiKey").value.trim());
+      loadConfig();
+      refresh();
+    });
+    $("btnGpio").addEventListener("click", () => api("/local/button/press", "POST"));
+    $("btnGpioHold").addEventListener("click", () => api("/local/button/press?long_press=true", "POST"));
+    $("btnPause").addEventListener("click", () => api("/local/session/pause", "POST"));
+    $("btnResume").addEventListener("click", () => api("/local/session/resume", "POST"));
+    $("btnStop").addEventListener("click", () => api("/local/session/stop", "POST"));
+    $("btnStartConsent").addEventListener("click", () => startSession(true));
+    $("btnStartNoConsent").addEventListener("click", () => startSession(false));
+    $("btnMarker").addEventListener("click", addMarker);
+    $("btnToggleNet").addEventListener("click", () => api("/local/config", "PATCH", { offline_mode: !lastOffline }));
+    $("btnSync").addEventListener("click", () => api("/local/sync/trigger", "POST"));
+    $("btnSaveCfg").addEventListener("click", saveConfig);
+    $("btnReloadCfg").addEventListener("click", loadConfig);
+    $("btnResetCfg").addEventListener("click", async () => {
+      const reset = await api("/local/config/reset", "POST");
+      if (reset) await loadConfig();
+    });
+    $("btnPair").addEventListener("click", async () => {
+      const res = await api("/local/provision", "POST", {
+        server_url: $("cfgServer").value.trim(),
+        email: $("pairEmail").value.trim(),
+        password: $("pairPass").value
+      });
+      if (res) {
+        $("pairPass").value = "";
+        showStatus(`Прив'язано: ${res.hardware_id} -> ${res.server_url} (heartbeat=${res.heartbeat_ok})`);
+        await loadConfig();
+      }
+    });
+
+    applyLocale("uk");
+    loadConfig();
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>
