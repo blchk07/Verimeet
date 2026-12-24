@@ -12,3 +12,8 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+*.zip
+**/iot_data/
+*.db
+*.db-wal
+*.db-shm

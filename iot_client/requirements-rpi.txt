@@ -1,0 +1,2 @@
+-r requirements.txt
+lgpio>=0.2.2
