@@ -1,0 +1,59 @@
+@startuml
+skinparam dpi 150
+skinparam shadowing false
+skinparam roundcorner 8
+
+node "Клієнтський пристрій\n(Браузер / Android)" as Client {
+  component "Swagger UI / Вебклієнт\nабо мобільний застосунок" as ClientApp
+}
+
+node "Хост розгортання (Docker Compose)" as Host {
+  node "Контейнер nginx\n(nginx:1.27-alpine)" as NginxNode {
+    component "Nginx Reverse Proxy\n:80 → :443 (TLS 1.2/1.3)" as Nginx
+  }
+
+  node "Контейнер backend\n(python:3.12-slim)" as BackendNode {
+    component "FastAPI REST API\n(Uvicorn :8000)" as Backend
+    component "Alembic міграції +\nensure_certs.py" as Bootstrap
+  }
+
+  node "Контейнер db\n(pgvector/pgvector:pg16)" as DbNode {
+    database "PostgreSQL 16\n+ pgvector (:5432)" as Postgres
+  }
+
+  node "Контейнер iot_client\n(python:3.12-slim)" as IotDockerNode {
+    component "IoT-клієнт (симуляція)\nLocal API :8080\ngpiozero MockFactory" as IotSim
+  }
+
+  folder "Томи Docker" as Volumes {
+    artifact "verimeet_pgdata" as VolPg
+    artifact "verimeet_storage\n(WAV, фото)" as VolStorage
+    artifact "verimeet_certs\n(VeriMeet Root CA,\nserver.crt/key)" as VolCerts
+    artifact "verimeet_iot_data\n(SQLite WAL, config)" as VolIot
+  }
+}
+
+node "Фізичний IoT-пристрій\n(Raspberry Pi Zero 2 W)" as RPi {
+  node "Raspberry Pi OS Lite (systemd)" as RPiOS {
+    component "verimeet-iot.service\ngpiozero (lgpio)\nSQLite WAL" as RPiApp
+  }
+  artifact "USB-мікрофон,\nкнопка GPIO17,\nсвітлодіод GPIO27,\nMicroSD" as RPiHW
+}
+
+ClientApp --> Nginx : HTTPS (:443)
+ClientApp --> IotSim : HTTP Local API (:8080)\nX-Local-Api-Key
+ClientApp ..> RPiApp : HTTP Local API (:8080)\nу локальній Wi-Fi мережі
+
+Nginx --> Backend : HTTP (:8000)\nвнутрішня мережа Docker
+Backend --> Postgres : TCP (:5432)\nSQLAlchemy / psycopg
+IotSim --> Nginx : HTTPS (:443) + ca.crt\nX-Device-Token, SHA-256
+RPiApp ..> Nginx : HTTPS (:443) + ca.crt\nX-Device-Token, SHA-256
+
+Postgres --- VolPg
+Backend --- VolStorage
+Backend --- VolCerts
+Nginx --- VolCerts : ro
+IotSim --- VolCerts : ro
+IotSim --- VolIot
+RPiApp --- RPiHW
+@enduml

@@ -1,0 +1,97 @@
+name: verimeet
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-verimeet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-verimeet_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-verimeet}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - verimeet_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-verimeet} -d ${POSTGRES_DB:-verimeet}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        INSTALL_ASR: ${INSTALL_ASR:-true}
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - python /app/ensure_certs.py && alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-verimeet}:${POSTGRES_PASSWORD:-verimeet_dev}@db:5432/${POSTGRES_DB:-verimeet}
+      STORAGE_DIR: /app/storage
+      CERTS_DIR: /certs
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./deploy/tls/ensure_certs.py:/app/ensure_certs.py:ro
+      - verimeet_storage:/app/storage
+      - verimeet_certs:/certs
+      - verimeet_hf_cache:/root/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - verimeet_certs:/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  iot_client:
+    build:
+      context: ./iot_client
+    restart: unless-stopped
+    environment:
+      VERIMEET_IOT_SERVER_URL: https://nginx
+      VERIMEET_IOT_VERIFY_TLS: "true"
+      VERIMEET_IOT_CA_CERT_PATH: /certs/ca.crt
+      VERIMEET_IOT_HARDWARE_MODE: simulated
+      VERIMEET_IOT_AUDIO_SOURCE: ${VERIMEET_IOT_AUDIO_SOURCE:-synthetic}
+      VERIMEET_IOT_LOCAL_API_HOST: 0.0.0.0
+      VERIMEET_IOT_LOCAL_API_PORT: "8080"
+      VERIMEET_IOT_LOCAL_API_KEY: ${VERIMEET_IOT_LOCAL_API_KEY:-verimeet-local-dev-key}
+      VERIMEET_IOT_DATA_DIR: /app/iot_data
+    ports:
+      - "${IOT_PORT:-8080}:8080"
+    volumes:
+      - verimeet_certs:/certs:ro
+      - verimeet_iot_data:/app/iot_data
+    depends_on:
+      nginx:
+        condition: service_started
+
+volumes:
+  verimeet_pgdata:
+  verimeet_storage:
+  verimeet_certs:
+  verimeet_iot_data:
+  verimeet_hf_cache:

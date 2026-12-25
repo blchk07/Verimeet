@@ -1,0 +1,20 @@
+[Unit]
+Description=VeriMeet IoT Recorder Client (Raspberry Pi Zero 2 W)
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/verimeet/iot_client
+Environment=VERIMEET_IOT_HARDWARE_MODE=rpi_gpio
+Environment=VERIMEET_IOT_AUDIO_SOURCE=microphone
+Environment=VERIMEET_IOT_LOCAL_API_HOST=0.0.0.0
+Environment=VERIMEET_IOT_DATA_DIR=/var/lib/verimeet/iot_data
+Environment=VERIMEET_IOT_CONFIG_PATH=/etc/verimeet/device_config.json
+ExecStart=/opt/verimeet/iot_client/.venv/bin/python -m app.cli run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
