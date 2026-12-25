@@ -1,0 +1,483 @@
+МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ
+ХАРКІВСЬКИЙ НАЦІОНАЛЬНИЙ УНІВЕРСИТЕТ
+РАДІОЕЛЕКТРОНІКИ
+Кафедра програмної інженерії
+
+
+
+
+ЗВІТ
+з лабораторної роботи № 5
+з дисципліни «Аналіз та рефакторинг коду програмного забезпечення»
+Тема: «Розгортання програмної системи
+та демонстрація її роботи»
+Програмна система «VeriMeet»
+
+
+
+
+
+Виконав:
+студент гр. ПЗПІ-24-2
+Бєлей Максим Сергійович
+Перевірив:
+асист. кафедри ПІ
+Дашенков Д. С.
+
+
+
+
+
+
+Харків 2026
+
+
+МЕТА РОБОТИ
+
+Розгортання програмної системи «VeriMeet» у контейнеризованому середовищі Docker Compose із захищеним транспортом HTTPS/TLS (власний центр сертифікації VeriMeet Root CA за стандартом RFC 5280), реверс-проксі Nginx, базою даних PostgreSQL 16 із розширенням pgvector, локальним розпізнаванням мовлення faster-whisper та інтеграцією зовнішньої LLM Google Gemini; налаштування та комплексна наскрізна перевірка усіх підсистем відповідно до розділу 2.2 документа Vision & Scope.
+
+1 АРХІТЕКТУРА ТА КОНФІГУРАЦІЯ РОЗГОРТАННЯ ПРОГРАМНОЇ СИСТЕМИ
+
+
+1.1 Топологія розгортання та взаємодія вузлів
+
+Для відтворюваного запуску та демонстрації програмної системи «VeriMeet» обрано локальне контейнеризоване розгортання за допомогою Docker Compose із примусовим шифруванням зовнішніх з’єднань через Nginx. Загальну топологію вузлів, мережеві протоколи, порти та іменовані томи подано на UML-діаграмі розгортання (рисунок 1).
+
+[Рисунок 1 - UML-діаграма розгортання програмної системи «VeriMeet»]
+
+Усі серверні компоненти (СКБД PostgreSQL 16 із pgvector, застосунок FastAPI та реверс-проксі Nginx) працюють у спільній ізольованій мережі Docker. Для роботи з реальним мікрофоном комп’ютера на ОС Windows (оскільки WSL2 не передає аудіовхід напряму в Linux-контейнер) IoT-клієнт може запускатися як у контейнері iot_client (із синтетичним джерелом звуку), так і локально у віртуальному середовищі Python із підключенням до https://localhost та строгою перевіркою експортованого кореневого сертифіката iot_client/iot_data/ca.crt.
+
+1.2 Контейнеризація сервісів та керування томами (Docker Compose)
+
+Кореневий файл docker-compose.yml (Додаток А, А.1) задає явне ім’я проєкту name: verimeet (це усуває помилку порожньої назви через кириличний каталог АТАРК) та описує чотири сервіси і п’ять іменованих томів для збереження стану між перезапусками: verimeet_pgdata (дані PostgreSQL), verimeet_storage (WAV-аудіофайли, фото дошки та ZIP-бекапи), verimeet_certs (ключі й сертифікати TLS), verimeet_iot_data (SQLite WAL і конфігурація IoT-контейнера) та verimeet_hf_cache (кеш моделі faster-whisper small обсягом близько 464 МБ). Характеристику сервісів зведено в таблиці 1.
+
+Таблиця 1 - Конфігурація сервісів Docker Compose ПС «VeriMeet»
+№ | Сервіс | Образ / Dockerfile | Порти | Томи / монтування | Ключові параметри
+1 | db | pgvector/pgvector:pg16 | 5432 (внутр.) | verimeet_pgdata | Healthcheck pg_isready; реляційна БД, FTS GIN та HNSW pgvector
+2 | backend | python:3.12-slim (backend/Dockerfile) | 8000 | verimeet_storage, verimeet_certs, verimeet_hf_cache | INSTALL_ASR=true (faster-whisper 1.2.1), env_file backend/.env (Gemini), alembic upgrade head, healthcheck /api/v1/health
+3 | nginx | nginx:1.27-alpine | 80, 443 | deploy/nginx/nginx.conf:ro, verimeet_certs:ro | Редирект HTTP→HTTPS, TLS 1.2/1.3, ліміт 200m, proxy_read_timeout 600s
+4 | iot_client | python:3.12-slim + libportaudio2 | 8080 | verimeet_iot_data, verimeet_certs:ro | Підключення до https://nginx із VERIMEET_IOT_VERIFY_TLS=true і ca.crt
+
+В образі серверної частини backend/Dockerfile (Додаток А, А.1) передбачено аргумент збірки INSTALL_ASR: при значенні true додатково встановлюється faster-whisper із requirements-asr.txt. Під час старту контейнера спочатку автоматично виконується alembic upgrade head для застосування всіх міграцій БД, після чого запускається Uvicorn. Конфігурація зовнішньої мовної моделі Google Gemini (gemini-3.5-flash-lite) передається через env_file: ./backend/.env без копіювання ключів у код чи Git.
+
+1.3 Налаштування HTTPS/TLS (RFC 5280), Nginx та Raspberry Pi
+
+Для забезпечення захищеного транспорту створено ідемпотентний скрипт deploy/tls/ensure_certs.py (Додаток А, А.2), який генерує власний кореневий центр сертифікації VeriMeet Root CA (RSA 2048) та серверний сертифікат для доменів localhost, verimeet.local і nginx. Сертифікати містять повний набір стандартних розширень X.509 v3 (RFC 5280): BasicConstraints, KeyUsage, ExtendedKeyUsage, SubjectAlternativeName, SubjectKeyIdentifier і AuthorityKeyIdentifier. Це забезпечує проходження строгої перевірки TLS в OpenSSL 3.5 та Python 3.14 без вимкнення верифікації.
+Конфігурація реверс-проксі deploy/nginx/nginx.conf (Додаток А, А.2) перенаправляє усі запити HTTP (:80) на HTTPS (:443) із кодом 301, обмежує протоколи версіями TLSv1.2 і TLSv1.3, збільшує максимальний розмір тіла запиту client_max_body_size до 200m (відповідно до ліміту аудіо на сервері) та встановлює таймаути proxy_read_timeout і proxy_send_timeout рівними 600s, що виключає помилку 504 Gateway Time-out під час першого завантаження моделі Whisper або пакетної транскрипції.
+Для перенесення IoT-клієнта на фізичну плату Raspberry Pi Zero 2 W під керуванням Raspberry Pi OS Lite Bookworm підготовлено скрипт deploy/rpi/setup_rpi.sh і системний юніт deploy/rpi/verimeet-iot.service (Додаток А, А.2). Скрипт встановлює python3-lgpio, libportaudio2 та avahi-daemon, створює віртуальне середовище з пакетами requirements-rpi.txt і реєструє автозапуск сервісу в режимах hardware_mode=rpi_gpio та audio_source=microphone.
+
+2 ПЕРЕВІРКА ТА ДЕМОНСТРАЦІЯ РОБОТИ РОЗГОРНУТОЇ СИСТЕМИ
+
+
+2.1 Наскрізна перевірка функціональності (розділ 2.2 Vision & Scope)
+
+Після запуску стека командою docker compose up -d --build перевірено чотири основні напрями роботи розгорнутої системи відповідно до завдання лабораторної роботи № 5:
+1) Бізнес-логіка (MF-1 - MF-8): на реальному україномовному голосовому записі з мікрофона підтверджено блокування старту без згоди (LE-1, HTTP 422), розрахунок RMS-енергії та адаптивного VAD (формула 2.1), локальну транскрипцію faster-whisper small у Docker із таймкодами, генерацію структурованого підсумку Google Gemini із перевіркою меж інтервалів (BR-3), виділення завдань у статусі pending_approval, обчислення пріоритету S (формула 2.2) з урахуванням мітки «Важливий момент» (формула 2.4) та гібридний семантичний пошук із RAG-відповіддю (формула 2.3).
+2) Адміністрування серверної частини: перевірено керування обліковими записами з захистом останнього адміністратора (HTTP 409), динамічне оновлення вагових коефіцієнтів пріоритету з перерахунком задач, створення та відновлення ZIP-бекапів із контрольною сумою SHA-256, роботу внутрішнього PKI, журнал AuditLog та локалізацію uk/en із метричними та імперськими одиницями вимірювання.
+3) Налаштування IoT-клієнта: перевірено перегляд замаскованої конфігурації (****xxxx), прив’язку пристрою до акаунта організатора через POST /local/provision (пароль і JWT не зберігаються на пристрої), вибір мікрофона зі списку PortAudio, зміну порога VAD, тривалості блоку WAV, локалі й системи одиниць, а також спрацьовування запобіжника BR-4 (HTTP 507) при заданому ліміті MicroSD менше 500 МБ.
+4) Взаємодія IoT-клієнта і сервера по HTTPS: перевірено довірену перевірку сертифіката verimeet.local через ca.crt без вимкнення verify_tls, роботу в офлайн-режимі з накопиченням WAV-блоків у SQLite WAL та подальшу 4-крокову синхронізацію після відновлення мережі (сесія - WAV із X-Checksum-SHA256 - finish із паузами - мітки). Підтверджено відсутність гонки потоків завдяки _sync_lock та ідемпотентне оброблення повторного чанка кодом HTTP 409 замість помилки 500.
+
+2.2 Зведені результати автоматизованої та інтеграційної верифікації
+
+Підсумкові результати перевірки розгорнутої системи, серверних і клієнтських автотестів, а також наскрізного сценарію HTTPS подано в таблиці 2.
+
+Таблиця 2 - Зведені результати верифікації розгорнутої ПС «VeriMeet»
+№ | Об’єкт перевірки | Команда / сценарій | Результат
+1 | Автотести серверної частини | backend pytest -q (PostgreSQL verimeet_test) | 23 / 23 PASSED
+2 | Автотести IoT-клієнта | iot_client pytest -q (DSP, HAL, SQLite, sync, i18n) | 18 / 18 PASSED
+3 | Контейнери Docker Compose | docker compose ps (db, backend, nginx healthchecks) | Healthy / Up
+4 | HTTPS/TLS (RFC 5280) | GET https://localhost/api/v1/health із ca.crt (verimeet.local) | 200 OK (TLS 1.3)
+5 | Редирект HTTP → HTTPS | GET http://localhost/api/v1/health | 301 → https://
+6 | Український Swagger OpenAPI 3.1 | https://localhost/docs (77 операцій) і :8080/docs (21 операція) | 200 OK
+7 | Наскрізний цикл IoT → Whisper → Gemini | Реальний мікрофон → HTTPS → /process → /transcript, /summary, /tasks | Виконано без 500
+8 | Перевірка таймауту та завантаження | Первинне завантаження моделі faster-whisper small (464 МБ) через Nginx | 600s, без 504
+
+Під час перевірки розгортання було виявлено й усунено низку інтеграційних помилок: замінено звернення до неіснуючого атрибута exc.error_code у processing_service.py на exc.message_key; додано перехоплення IntegrityError → HTTP 409 у audio_service.py та м’ютекс _sync_lock у sync_client.py для усунення гонки між фоновим воркером і ручною синхронізацією; відкрито маршрут POST /meetings/{id}/markers для IoT-пристроїв через залежність get_actor; доповнено сертифікати у ensure_certs.py розширеннями RFC 5280 для OpenSSL 3.5; збільшено proxy_read_timeout / proxy_send_timeout у Nginx до 600s.
+
+ВИСНОВКИ
+
+У ході лабораторної роботи № 5 виконано контейнеризоване розгортання та наскрізну перевірку програмної системи «VeriMeet». За допомогою Docker Compose (проєкт verimeet) об’єднано чотири сервіси (db із pgvector, backend із faster-whisper small і Google Gemini, nginx із TLS 1.2/1.3 та iot_client) і п’ять іменованих томів для збереження даних, медіафайлів, сертифікатів, локальної черги та кешу моделі.
+Налаштовано ідемпотентну генерацію сертифікатів VeriMeet Root CA та verimeet.local відповідно до RFC 5280, реверс-проксі Nginx із редиректом HTTP→HTTPS і таймаутом 600 с, а також скрипти розгортання й автозапуску для реальної плати Raspberry Pi Zero 2 W. Наскрізна перевірка підтвердила коректну роботу бізнес-логіки (MF-1 - MF-8), адміністрування, налаштування IoT-клієнта й захищеної HTTPS-синхронізації: усі 23 тести серверної частини та 18 тестів IoT-клієнта пройдено без помилок.
+
+ДОДАТОК А
+(обов’язковий)
+Фрагменти конфігурації та скриптів розгортання програмної системи
+
+
+А.1 - Конфігурація Docker Compose та образи Dockerfile
+
+  1 # === docker-compose.yml ===
+  2 name: verimeet
+  3 
+  4 services:
+  5   db:
+  6     image: pgvector/pgvector:pg16
+  7     restart: unless-stopped
+  8     environment:
+  9       POSTGRES_USER: ${POSTGRES_USER:-verimeet}
+ 10       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-verimeet_dev}
+ 11       POSTGRES_DB: ${POSTGRES_DB:-verimeet}
+ 12     ports:
+ 13       - "${POSTGRES_PORT:-5432}:5432"
+ 14     volumes:
+ 15       - verimeet_pgdata:/var/lib/postgresql/data
+ 16     healthcheck:
+ 17       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-verimeet} -d ${POSTGRES_DB:-verimeet}"]
+ 18       interval: 5s
+ 19       timeout: 5s
+ 20       retries: 10
+ 21 
+ 22   backend:
+ 23     build:
+ 24       context: ./backend
+ 25       args:
+ 26         INSTALL_ASR: ${INSTALL_ASR:-true}
+ 27     restart: unless-stopped
+ 28     command:
+ 29       - sh
+ 30       - -c
+ 31       - python /app/ensure_certs.py && alembic upgrade head && exec uvicorn app.main:app --host
+ 32           0.0.0.0 --port 8000
+ 33     env_file:
+ 34       - path: ./backend/.env
+ 35         required: false
+ 36     environment:
+ 37       DATABASE_URL:
+ 38           postgresql+psycopg://${POSTGRES_USER:-verimeet}:${POSTGRES_PASSWORD:-verimeet_dev}@db:54
+ 39           32/${POSTGRES_DB:-verimeet}
+ 40       STORAGE_DIR: /app/storage
+ 41       CERTS_DIR: /certs
+ 42       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+ 43       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+ 44     ports:
+ 45       - "${BACKEND_PORT:-8000}:8000"
+ 46     volumes:
+ 47       - ./deploy/tls/ensure_certs.py:/app/ensure_certs.py:ro
+ 48       - verimeet_storage:/app/storage
+ 49       - verimeet_certs:/certs
+ 50       - verimeet_hf_cache:/root/.cache/huggingface
+ 51     depends_on:
+ 52       db:
+ 53         condition: service_healthy
+ 54     healthcheck:
+ 55       test: ["CMD", "python", "-c", "import urllib.request;
+ 56           urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+ 57       interval: 5s
+ 58       timeout: 5s
+ 59       retries: 12
+ 60 
+ 61   nginx:
+ 62     image: nginx:1.27-alpine
+ 63     restart: unless-stopped
+ 64     ports:
+ 65       - "${HTTP_PORT:-80}:80"
+ 66       - "${HTTPS_PORT:-443}:443"
+ 67     volumes:
+ 68       - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+ 69       - verimeet_certs:/certs:ro
+ 70     depends_on:
+ 71       backend:
+ 72         condition: service_healthy
+ 73 
+ 74   iot_client:
+ 75     build:
+ 76       context: ./iot_client
+ 77     restart: unless-stopped
+ 78     environment:
+ 79       VERIMEET_IOT_SERVER_URL: https://nginx
+ 80       VERIMEET_IOT_VERIFY_TLS: "true"
+ 81       VERIMEET_IOT_CA_CERT_PATH: /certs/ca.crt
+ 82       VERIMEET_IOT_HARDWARE_MODE: simulated
+ 83       VERIMEET_IOT_AUDIO_SOURCE: ${VERIMEET_IOT_AUDIO_SOURCE:-synthetic}
+ 84       VERIMEET_IOT_LOCAL_API_HOST: 0.0.0.0
+ 85       VERIMEET_IOT_LOCAL_API_PORT: "8080"
+ 86       VERIMEET_IOT_LOCAL_API_KEY: ${VERIMEET_IOT_LOCAL_API_KEY:-verimeet-local-dev-key}
+ 87       VERIMEET_IOT_DATA_DIR: /app/iot_data
+ 88     ports:
+ 89       - "${IOT_PORT:-8080}:8080"
+ 90     volumes:
+ 91       - verimeet_certs:/certs:ro
+ 92       - verimeet_iot_data:/app/iot_data
+ 93     depends_on:
+ 94       nginx:
+ 95         condition: service_started
+ 96 
+ 97 volumes:
+ 98   verimeet_pgdata:
+ 99   verimeet_storage:
+100   verimeet_certs:
+101   verimeet_iot_data:
+102   verimeet_hf_cache:
+103 
+104 # === backend/Dockerfile ===
+105 FROM python:3.12-slim
+106 
+107 ARG INSTALL_ASR=false
+108 
+109 ENV PYTHONDONTWRITEBYTECODE=1 \
+110     PYTHONUNBUFFERED=1
+111 
+112 WORKDIR /app
+113 
+114 COPY requirements.txt requirements-asr.txt ./
+115 RUN pip install --no-cache-dir -r requirements.txt \
+116     && if [ "$INSTALL_ASR" = "true" ]; then pip install --no-cache-dir -r requirements-asr.txt; fi
+117 
+118 COPY alembic.ini ./
+119 COPY alembic ./alembic
+120 COPY app ./app
+121 
+122 EXPOSE 8000
+123 
+124 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+125 
+126 # === iot_client/Dockerfile ===
+127 FROM python:3.12-slim
+128 
+129 ENV PYTHONDONTWRITEBYTECODE=1 \
+130     PYTHONUNBUFFERED=1
+131 
+132 WORKDIR /app
+133 
+134 RUN apt-get update \
+135     && apt-get install -y --no-install-recommends libportaudio2 \
+136     && rm -rf /var/lib/apt/lists/*
+137 
+138 COPY requirements.txt ./
+139 RUN pip install --no-cache-dir -r requirements.txt
+140 
+141 COPY app ./app
+142 
+143 EXPOSE 8080
+144 
+145 CMD ["python", "-m", "app.cli", "run"]
+
+
+А.2 - Конфігурація Nginx HTTPS, генератор TLS (RFC 5280) та скрипти Raspberry Pi
+
+  1 # === deploy/nginx/nginx.conf ===
+  2 server {
+  3     listen 80;
+  4     server_name localhost verimeet.local _;
+  5     return 301 https://$host$request_uri;
+  6 }
+  7 
+  8 server {
+  9     listen 443 ssl;
+ 10     server_name localhost verimeet.local _;
+ 11 
+ 12     ssl_certificate     /certs/server.crt;
+ 13     ssl_certificate_key /certs/server.key;
+ 14     ssl_protocols       TLSv1.2 TLSv1.3;
+ 15 
+ 16     client_max_body_size 200m;
+ 17 
+ 18     location / {
+ 19         proxy_pass http://backend:8000;
+ 20         proxy_set_header Host              $host;
+ 21         proxy_set_header X-Real-IP         $remote_addr;
+ 22         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+ 23         proxy_set_header X-Forwarded-Proto https;
+ 24         proxy_read_timeout 600s;
+ 25         proxy_send_timeout 600s;
+ 26     }
+ 27 }
+ 28 
+ 29 # === deploy/tls/ensure_certs.py ===
+ 30 """Generate local VeriMeet Root CA and Nginx server TLS certificate if missing."""
+ 31 
+ 32 from __future__ import annotations
+ 33 
+ 34 import ipaddress
+ 35 import os
+ 36 from datetime import datetime, timedelta, timezone
+ 37 from pathlib import Path
+ 38 
+ 39 from cryptography import x509
+ 40 from cryptography.hazmat.primitives import hashes, serialization
+ 41 from cryptography.hazmat.primitives.asymmetric import rsa
+ 42 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+ 43 
+ 44 
+ 45 def _write_key(path: Path, key: rsa.RSAPrivateKey) -> None:
+ 46     path.write_bytes(
+ 47         key.private_bytes(
+ 48             encoding=serialization.Encoding.PEM,
+ 49             format=serialization.PrivateFormat.PKCS8,
+ 50             encryption_algorithm=serialization.NoEncryption(),
+ 51         )
+ 52     )
+ 53 
+ 54 
+ 55 def _write_cert(path: Path, cert: x509.Certificate) -> None:
+ 56     path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+ 57 
+ 58 
+ 59 def ensure_certs(certs_dir: Path) -> None:
+ 60     ca_crt = certs_dir / "ca.crt"
+ 61     ca_key = certs_dir / "ca.key"
+ 62     srv_crt = certs_dir / "server.crt"
+ 63     srv_key = certs_dir / "server.key"
+ 64 
+ 65     if ca_crt.is_file() and srv_crt.is_file() and srv_key.is_file():
+ 66         return
+ 67 
+ 68     certs_dir.mkdir(parents=True, exist_ok=True)
+ 69     now = datetime.now(timezone.utc)
+ 70 
+ 71     root_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+ 72     root_subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "VeriMeet Root CA")])
+ 73     root_cert = (
+ 74         x509.CertificateBuilder()
+ 75         .subject_name(root_subject)
+ 76         .issuer_name(root_subject)
+ 77         .public_key(root_key.public_key())
+ 78         .serial_number(x509.random_serial_number())
+ 79         .not_valid_before(now - timedelta(minutes=5))
+ 80         .not_valid_after(now + timedelta(days=365 * 5))
+ 81         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+ 82         .add_extension(
+ 83             x509.KeyUsage(
+ 84                 digital_signature=True,
+ 85                 content_commitment=False,
+ 86                 key_encipherment=False,
+ 87                 data_encipherment=False,
+ 88                 key_agreement=False,
+ 89                 key_cert_sign=True,
+ 90                 crl_sign=True,
+ 91                 encipher_only=False,
+ 92                 decipher_only=False,
+ 93             ),
+ 94             critical=True,
+ 95         )
+ 96         .add_extension(
+ 97             x509.SubjectKeyIdentifier.from_public_key(root_key.public_key()),
+ 98             critical=False,
+ 99         )
+100         .sign(root_key, hashes.SHA256())
+101     )
+102 
+103     server_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+104     server_subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "verimeet.local")])
+105     san = x509.SubjectAlternativeName(
+106         [
+107             x509.DNSName("localhost"),
+108             x509.DNSName("nginx"),
+109             x509.DNSName("verimeet.local"),
+110             x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+111         ]
+112     )
+113     server_cert = (
+114         x509.CertificateBuilder()
+115         .subject_name(server_subject)
+116         .issuer_name(root_subject)
+117         .public_key(server_key.public_key())
+118         .serial_number(x509.random_serial_number())
+119         .not_valid_before(now - timedelta(minutes=5))
+120         .not_valid_after(now + timedelta(days=365))
+121         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+122         .add_extension(
+123             x509.KeyUsage(
+124                 digital_signature=True,
+125                 content_commitment=False,
+126                 key_encipherment=True,
+127                 data_encipherment=False,
+128                 key_agreement=False,
+129                 key_cert_sign=False,
+130                 crl_sign=False,
+131                 encipher_only=False,
+132                 decipher_only=False,
+133             ),
+134             critical=True,
+135         )
+136         .add_extension(
+137             x509.SubjectKeyIdentifier.from_public_key(server_key.public_key()),
+138             critical=False,
+139         )
+140         .add_extension(
+141             x509.AuthorityKeyIdentifier.from_issuer_public_key(root_key.public_key()),
+142             critical=False,
+143         )
+144         .add_extension(san, critical=False)
+145         .add_extension(
+146             x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),
+147             critical=False,
+148         )
+149         .sign(root_key, hashes.SHA256())
+150     )
+151 
+152     _write_key(ca_key, root_key)
+153     _write_cert(ca_crt, root_cert)
+154     _write_key(srv_key, server_key)
+155     _write_cert(srv_crt, server_cert)
+156     print(f"Generated VeriMeet Root CA and server TLS certificates in {certs_dir}")
+157 
+158 
+159 if __name__ == "__main__":
+160     ensure_certs(Path(os.environ.get("CERTS_DIR", "/certs")))
+161 
+162 # === deploy/rpi/setup_rpi.sh ===
+163 #!/usr/bin/env bash
+164 set -euo pipefail
+165 
+166 # Provisioning script for Raspberry Pi Zero 2 W (Raspberry Pi OS Lite Bookworm)
+167 APP_DIR="/opt/verimeet/iot_client"
+168 ETC_DIR="/etc/verimeet"
+169 DATA_DIR="/var/lib/verimeet/iot_data"
+170 
+171 apt-get update
+172 apt-get install -y python3-venv python3-lgpio libportaudio2 avahi-daemon
+173 
+174 mkdir -p "$APP_DIR" "$ETC_DIR" "$DATA_DIR"
+175 chown -R "${SUDO_USER:-pi}:${SUDO_USER:-pi}" /opt/verimeet /var/lib/verimeet "$ETC_DIR"
+176 
+177 cp -r iot_client/* "$APP_DIR/"
+178 sudo -u "${SUDO_USER:-pi}" python3 -m venv "$APP_DIR/.venv" --system-site-packages
+179 sudo -u "${SUDO_USER:-pi}" "$APP_DIR/.venv/bin/pip" install --upgrade pip
+180 sudo -u "${SUDO_USER:-pi}" "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements-rpi.txt"
+181 
+182 cp deploy/rpi/verimeet-iot.service /etc/systemd/system/verimeet-iot.service
+183 systemctl daemon-reload
+184 systemctl enable verimeet-iot.service
+185 systemctl start verimeet-iot.service
+186 
+187 echo "VeriMeet IoT service installed. Configure token with:"
+188 echo "  $APP_DIR/.venv/bin/python -m app.cli --config $ETC_DIR/device_config.json provision
+189     --server-url https://YOUR_SERVER --device-token YOUR_TOKEN"
+190 
+191 # === deploy/rpi/verimeet-iot.service ===
+192 [Unit]
+193 Description=VeriMeet IoT Recorder Client (Raspberry Pi Zero 2 W)
+194 After=network-online.target sound.target
+195 Wants=network-online.target
+196 
+197 [Service]
+198 Type=simple
+199 User=pi
+200 WorkingDirectory=/opt/verimeet/iot_client
+201 Environment=VERIMEET_IOT_HARDWARE_MODE=rpi_gpio
+202 Environment=VERIMEET_IOT_AUDIO_SOURCE=microphone
+203 Environment=VERIMEET_IOT_LOCAL_API_HOST=0.0.0.0
+204 Environment=VERIMEET_IOT_DATA_DIR=/var/lib/verimeet/iot_data
+205 Environment=VERIMEET_IOT_CONFIG_PATH=/etc/verimeet/device_config.json
+206 ExecStart=/opt/verimeet/iot_client/.venv/bin/python -m app.cli run
+207 Restart=always
+208 RestartSec=5
+209 
+210 [Install]
+211 WantedBy=multi-user.target
+
+
+ДОДАТОК Б
+(довідковий)
+Посилання на репозиторій програмного коду
+
+Повний програмний код серверної частини, IoT-клієнта, конфігурація Docker Compose, Nginx, генератор сертифікатів TLS, скрипти розгортання для Raspberry Pi та автоматизовані тести розміщено у відкритому Git-репозиторії проєкту на платформі GitHub:
+Репозиторій GitHub: https://github.com/blchk07/Verimeet (основна гілка main).
+Основні складові розгортання в репозиторії:
+- docker-compose.yml та .env.example - коренева оркестрація сервісів і шаблон змінних середовища;
+- backend/Dockerfile та iot_client/Dockerfile - сценарії збірки контейнерних образів (із підтримкою INSTALL_ASR=true);
+- deploy/nginx/nginx.conf - конфігурація HTTPS реверс-проксі Nginx;
+- deploy/tls/ensure_certs.py - генератор VeriMeet Root CA та серверного сертифіката RFC 5280;
+- deploy/rpi/setup_rpi.sh та verimeet-iot.service - розгортання та systemd-сервіс для Raspberry Pi Zero 2 W;
+- deploy/docs/deployment.puml - вихідний код UML-діаграми розгортання.

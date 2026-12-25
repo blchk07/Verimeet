@@ -1,0 +1,1455 @@
+МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ
+ХАРКІВСЬКИЙ НАЦІОНАЛЬНИЙ УНІВЕРСИТЕТ
+РАДІОЕЛЕКТРОНІКИ
+Кафедра програмної інженерії
+ЗВІТ
+з лабораторної роботи № 3
+з дисципліни «Аналіз та рефакторинг коду програмного забезпечення»
+Тема: «Розробка бізнес-логіки та функцій адміністрування
+серверної частини програмної системи»
+Програмна система «VeriMeet»
+Виконав:
+студент гр. ПЗПІ-24-2
+Бєлей Максим Сергійович
+Перевірив:
+асист. кафедри ПІ
+Дашенков Д. С.
+Харків 2026
+
+МЕТА РОБОТИ
+Розробка та програмна реалізація бізнес-логіки обробки аудіозаписів і знань, математичних методів аналізу даних, модульного конвеєра розпізнавання мовлення і генерації відповідей, а також засобів адміністрування, локалізації, інтернаціоналізації та захисту даних серверної частини програмної системи «VeriMeet», перевірка їхньої роботи за допомогою автоматизованих тестів і сценарних запитів REST API.
+1 РОЗРОБКА БІЗНЕС-ЛОГІКИ СЕРВЕРНОЇ ЧАСТИНИ
+1.1 Архітектурні рішення та модель обробки даних
+Бізнес-логіку серверної частини реалізовано в окремих сервісних модулях пакета app/services/, відокремлених від HTTP-маршрутів (app/api/v1/) та ORM-моделей (app/models/). Розмежування відповідальності забезпечує незалежне тестування математичних функцій, транзакційну цілісність операцій із PostgreSQL 16 та просте розширення конвеєра обробки зустрічей.
+Для зменшення залежності від зовнішніх хмарних провайдерів (ризик BR-5 у документі Vision & Scope) застосовано принцип інверсії залежностей через інтерфейси Python Protocol: ASRProvider (asr_service.py), EmbeddingProvider (embedding_service.py) та LLMProvider (llm_service.py). Це дозволяє без зміни маршрутів REST API чи бізнес-сервісів перемикати реалізації між локальною моделлю розпізнавання мовлення faster-whisper (конфігурація small, квантування int8 на CPU), зовнішніми API Google Gemini і OpenAI-сумісними сервісами або детермінованим автономним режимом (LocalHashedTfidfEmbedder та ExtractiveLocalProvider).
+Для зберігання цифрових сертифікатів безпеки X.509 та розширених системних параметрів створено міграцію Alembic 0002_security_certificates_and_rag_settings.py, яка додала 14-ту таблицю бази даних security_certificates і початковий запис rag_config у таблиці system_settings. Загальну схему виконання наскрізного конвеєра бізнес-логіки зображено на UML-діаграмі діяльності (рисунок 1).
+Рисунок 1 - UML-діаграма діяльності бізнес-логіки серверної частини ПС «VeriMeet»
+1.2 Математичні методи обробки аудіосигналу, пріоритетів і часових зміщень
+Математичне ядро серверної частини об’єднує чотири обчислювальні методи відповідно до розділу 2.2 специфікації Vision & Scope. Під час завантаження WAV-файлів і виклику POST /api/v1/meetings/{id}/audio/analyze модуль audio_processing.py перетворює нестиснутий сигнал PCM (8, 16 або 32 біт) у нормований монопотік [-1,0; 1,0], розбиває його на фрейми тривалістю 20 мс (значення береться з налаштувань system_settings) та обчислює середньоквадратичну енергію за формулою (1):
+    ERMS = √[ (1 / N) · ∑ xi2 ]    (1)
+де xᵢ - нормована амплітуда i-го дискретного відліку сигналу у фреймі; N - кількість відліків у фреймі. На основі 15-го перцентиля енергії кадрів оцінюється рівень фонового шуму noise_floor_rms, обчислюється адаптивний поріг max(θ_base, 1,5 · noise_floor_rms), виділяються інтервали активного мовлення з таймкодами [MM:SS] та визначається співвідношення сигнал/шум у децибелах (SNR) й оцінка якості запису (good, noisy, too_quiet або silent). Програмну реалізацію цього методу подано в Додатку А (А.1).
+Для автоматичного ранжування завдань у черзі виконання модуль priority_service.py реалізує обчислення інтегрального індексу пріоритетності S у діапазоні [0; 1] за формулою (2):
+    S = w1 · C + w2 · U + w3 · B    (2)
+де C - базова семантична важливість завдання з [0; 1] (якщо не задана, приймається 0,5); U = 1 / (1 + d) - коефіцієнт терміновості залежно від кількості діб d ≥ 0 до дедлайну (за відсутності дедлайну U = 0); B = 1, якщо в околі ±marker_proximity_sec (за замовчуванням ±15 с) навколо таймкоду завдання наявна мітка «important_moment», інакше B = 0; w₁, w₂, w₃ - системні вагові коефіцієнти з таблиці system_settings (типово 0,4; 0,4; 0,2 із контролем інваріанта w₁ + w₂ + w₃ = 1). Пріоритет автоматично перераховується під час створення, оновлення завдання, після синхронізації пауз і при зміні ваг адміністратором (Додаток А, А.1).
+Семантичний пошук у модулі embedding_service.py та rag_service.py базується на побудові L2-нормованих 384-вимірних векторів (індексованих у PostgreSQL через HNSW із метрикою vector_cosine_ops) та обчисленні косинусної подібності між вектором запиту q і вектором сегмента d за формулою (3):
+    cos(q, d) = (q · d) / ( ||q|| · ||d|| )    (3)
+У гібридному режимі (GET /api/v1/search/semantic?mode=hybrid) векторна оцінка поєднується з лексичним ранжуванням PostgreSQL Full-Text Search: combined = 0,65 · max(0, cos) + 0,35 · min(1, 2 · fts_rank). При цьому емпірично виявлену особливість функції ts_rank у PostgreSQL (повернення константи 10⁻²⁰ замість нуля для невідповідних рядків) усунено порогом відсікання _MIN_FTS_RANK = 10⁻⁶, що гарантує коректну фільтрацію нерелевантних реплік порогом min_similarity (Додаток А, А.2).
+Прив’язка міток важливих моментів та фотографій маркерної дошки до реальної шкали часу аудіодоріжки в модулі timeline_service.py виконується за формулою (4) з урахуванням усіх зафіксованих пауз запису:
+    Δt = (tevent − tstart) − ∑ overlap([tpause,j; tresume,j], [tstart; tevent])    (4)
+де t_event - системний час створення мітки у шкалі UTC; t_start - час початку сесії запису; функція overlap обчислює лише ті інтервали пауз [t_pause,j; t_resume,j], які передували моменту події t_event. При завершенні сесії запису IoT-пристроєм (POST /api/v1/device/sessions/{id}/finish) автоматично викликається функція sync_meeting_markers, яка перераховує збережені зміщення міток відповідно до переданих пауз (Додаток А, А.2).
+1.3 Модульний конвеєр розпізнавання мовлення, формування підсумків і RAG
+Наскрізне оброблення зустрічі оркеструється функцією process_meeting модуля processing_service.py (Додаток А, А.3). Після перевірки обов’язкової наявності явної LED-згоди (RecordingConsent.led_on = true) та переведення зустрічі у статус «transcribing» послідовно виконуються: аналіз WAV-блоків за формулою (1), пакетна транскрипція локальною моделлю faster-whisper (розмір small, CPU int8, вбудований VAD-фільтр), генерація 384-вимірних ембедингів для індексу pgvector та ресинхронізація міток.
+Для формування структурованих підсумків (секції key_point, decision, open_question) та виділення завдань може використовуватися як зовнішній провайдер Google Gemini API (модель gemini-3.5-flash-lite із каскадним перемиканням на резервні моделі gemini-3.5-flash і gemini-flash-lite-latest при тимчасових кодах 429/503), так і локальний екстрактивний бекенд. Для усунення галюцинацій LLM (ризик BR-3) функція validate_summary_grounding відкидає будь-яку тезу підсумку, чий інтервал [start_sec; end_sec] виходить за тривалість аудіо або не перетинається з реальною стенограмою. Ідемпотентність повторного запуску обробки забезпечується видаленням лише попередніх непризначених чернеток завдань без затирання погоджених. У RAG-модулі (POST /api/v1/rag/ask) відповідь мовної моделі позначається grounded = true лише тоді, коли вона містить цитати [MM:SS] і кожна з них належить виключно множині відібраних фрагментів контексту. Статистична аналітика (analytics_service.py) додатково обчислює чистий час мовлення, темп у словах за хвилину (WPM), кількість рішень і погоджених завдань за годину та розподіл мовців.
+2 РОЗРОБКА ФУНКЦІЙ АДМІНІСТРУВАННЯ, ЛОКАЛІЗАЦІЇ ТА ЗАХИСТУ ДАНИХ
+2.1 Адміністрування користувачів, налаштувань та резервне копіювання
+Адміністративний інтерфейс розміщено під префіксом /api/v1/admin/ із обов’язковою перевіркою ролі require_roles("admin"). У модулі admin_service.py реалізовано керування обліковими записами (фільтрація за роллю, статусом активності, пошук, зміна ролі та блокування) із захистом останнього активного адміністратора: спроба понизити або деактивувати єдиного адміністратора відхиляється помилкою HTTP 409 admin_cannot_demote_last.
+Модуль settings_service.py забезпечує керування конфігурацією системи в таблиці system_settings (priority_weights, vad_rms_threshold, upload_limits, rag_config) із суворою валідацією діапазонів. Оновлення вагових коефіцієнтів пріоритету миттєво запускає масовий перерахунок priority_score для всіх завдань у базі даних. Моніторинг стану системи (GET /api/v1/admin/system/stats) агрегує статистику БД, розмір дискового сховища й формує попередження low_storage_devices для IoT-пристроїв Raspberry Pi із вільним обсягом MicroSD менш ніж 500 МБ (ризик BR-4).
+Резервне копіювання та відновлення в модулі backup_service.py формує ZIP-архів, що містить серіалізований знімок усіх 14 таблиць snapshot.json (у топологічному порядку зовнішніх ключів без генерованого стовпця search_vector) та файл manifest.json із контрольною сумою SHA-256. Перед будь-яким відновленням (scope = «settings» або «full») сервер перевіряє збіг фактичного хешу з маніфестом (інакше операція блокується помилкою HTTP 400 backup_corrupted). Додатково реалізовано портативний експорт/імпорт (JSON, CSV із маркером UTF-8 BOM, локалізований Markdown) та фіксацію критичних дій у незмінному журналі audit_log. Загальну взаємодію клієнтів із сервісами бізнес-логіки та адміністрування відображено на UML-діаграмі послідовності (рисунок 2), а програмний код наведено в Додатку Б (Б.1, Б.2).
+Рисунок 2 - UML-діаграма взаємодії серверної частини ПС «VeriMeet»
+2.2 Локалізація, інтернаціоналізація та захист персональних даних
+Локалізацію та інтернаціоналізацію реалізовано в модулі app/core/i18n.py (Додаток Б, Б.1). Система підтримує українську (uk) та англійську (en) мови повідомлень про помилки, експортованих протоколів зустрічей і діагностичних міток із пріоритетом заголовка Accept-Language над налаштуванням профілю. Усі текстові відповіді та файли формуються в кодуванні UTF-8 із напрямом виведення зліва направо (ltr). Часові мітки зберігаються у БД у стандарті UTC та конвертуються в локальний час користувача за допомогою довідника IANA ZoneInfo (наприклад, Europe/Kyiv у форматі «ДД.ММ.РРРР ГГ:ХХ:СС (UTC+02:00)» для uk та 12-годинного формату для en). Підтримуються метрична (метри, КБ/МБ) та імперська (фути, KiB/MiB) системи одиниць. Для уникнення помилок стандартного порівняння UTF-8 реалізовано функцію locale_sort_key, що гарантує правильний порядок української абетки (зокрема ґ, є, і, ї).
+Відповідність вимогам GDPR забезпечено механізмом портативності даних GET /api/v1/users/me/export (вивантажує профіль, пристрої, зустрічі, завдання й журнал аудиту без хешів паролів чи токенів) та можливістю повного безповоротного видалення зустрічей із дисковими файлами. Внутрішня інфраструктура відкритих ключів (PKI) на базі бібліотеки cryptography у модулі certificate_service.py (Додаток Б, Б.2) дозволяє ініціалізувати кореневий центр сертифікації VeriMeet Root CA (X.509 v3, RSA 2048), випускати серверний TLS-сертифікат із розширеннями SAN (DNS та IP) та клієнтські mTLS-сертифікати для IoT-вузлів, відкликати скомпрометовані сертифікати й виконувати ротацію токена X-Device-Token. Приватний ключ Root CA ніколи не передається через API, а завантаження публічних сертифікатів повертає лише PEM без приватного ключа.
+2.3 Розширення специфікації REST API
+У порівнянні з другою лабораторною роботою прикладний програмний інтерфейс розширено з 31 маршруту (46 операцій) до 60 маршрутів і 77 HTTP-операцій у специфікації OpenAPI 3.1 (файл backend/docs/openapi.json). Перелік нових кінцевих точок бізнес-логіки та адміністрування наведено в таблиці 1.
+Таблиця 1 - Нові кінцеві точки REST API бізнес-логіки та адміністрування (ЛР № 3)
+№ | Метод | Шлях API | Авторизація | Призначення | Коди
+1 | POST | /api/v1/meetings/{id}/
+audio/analyze | JWT (editor) | RMS-енергія та адаптивний VAD (ф. 1) | 200, 403, 422
+2 | GET | /api/v1/meetings/{id}/timeline | JWT (viewer) | Хронологія пауз, міток і сегментів (ф. 4) | 200, 403, 404
+3 | POST | /api/v1/meetings/{id}/process | JWT (editor) | Наскрізний ШІ-конвеєр (ASR, LLM, S, RAG) | 200, 403, 502
+4 | POST | /api/v1/meetings/{id}/
+tasks/recalculate | JWT (editor) | Перерахунок пріоритетів S зустрічі (ф. 2) | 200, 403, 404
+5 | POST | /api/v1/meetings/{id}/reindex | JWT (editor) | Перебудова 384-dim векторів pgvector | 200, 403, 404
+6 | GET | /api/v1/search/semantic | JWT | Гібридний векторний + FTS пошук (ф. 3) | 200, 401, 422
+7 | POST | /api/v1/rag/ask | JWT | RAG-відповідь LLM із цитатами [MM:SS] | 200, 401, 502
+8 | GET | /api/v1/meetings/{id}/analytics | JWT (viewer) | Статистика WPM, рішень, мовців і i18n | 200, 403, 404
+9 | GET | /api/v1/analytics/overview | JWT | Зведена аналітика доступного простору | 200, 401
+10 | GET | /api/v1/meetings/{id}/export | JWT (viewer) | Експорт протоколу в JSON, CSV або Markdown | 200, 400, 403
+11 | GET | /api/v1/users/me/export | JWT | GDPR-експорт персональних даних (без секретів) | 200, 401
+12 | POST | /api/v1/devices/{id}/
+rotate-token | JWT (owner) | Анулювання і перевипуск X-Device-Token | 200, 403, 404
+13 | GET/POST,
+PATCH | /api/v1/admin/users... | JWT (admin) | Реєстр, українське сортування, рольовий захист | 200, 201, 409
+14 | GET/PUT | /api/v1/admin/settings/{key} | JWT (admin) | Системні ваги, пороги й перерахунок задач | 200, 404, 422
+15 | GET | /api/v1/admin/audit-logs | JWT (admin) | Перегляд журналу аудиту з фільтрами та локаллю | 200, 401, 403
+16 | GET | /api/v1/admin/system/stats | JWT (admin) | Системна статистика та алерти MicroSD IoT | 200, 401, 403
+17 | POST/GET | /api/v1/admin/backups... | JWT (admin) | ZIP-бекапи, завантаження, SHA-256 відновлення | 200, 201, 400
+18 | GET/POST | /api/v1/admin/export, /import | JWT (admin) | Портативний експорт та імпорт конфігурації/БД | 200, 422
+19 | GET/POST | /api/v1/admin/certificates... | JWT (admin) | Root CA, TLS, IoT mTLS, PEM-експорт, відкликання | 200, 201, 409
+
+3 ПЕРЕВІРКА РОБОТИ СЕРВЕРНОЇ ЧАСТИНИ
+Схему бази даних PostgreSQL 16 із розширенням pgvector перевірено застосуванням міграції 0002_security_certificates_and_rag_settings.py командою alembic upgrade head; подальша перевірка alembic check підтвердила повну синхронізацію ORM-моделей із БД («No new upgrade operations detected»).
+Комплексне модульне та інтеграційне тестування виконано інструментом pytest на тестовій базі даних verimeet_test. Усі 22 тести (10 тестів бази даних і базового API з попереднього етапу та 12 нових тестів бізнес-логіки, математики, RAG, адміністрування, локалізації і PKI) пройдено успішно за 36,54 с. Перелік 12 нових тестів лабораторної роботи № 3 наведено в таблиці 2.
+Таблиця 2 - Результати модульного та інтеграційного тестування бізнес-логіки й адміністрування
+№ | Модуль тестування | Тестова функція та перевірюваний сценарій | Результат
+1 | test_business_math.py | test_formula_2_1_wav_rms_and_adaptive_vad - перевірка RMS, SNR та VAD на синусоїдальному WAV-сигналі | PASSED
+2 | test_business_math.py | test_formula_2_2_task_priority_scoring - розрахунок пріоритету S із дедлайном і міткою | PASSED
+3 | test_business_math.py | test_formula_2_3_cosine_similarity_and_local_embedder - ортогональність та схожість 384-dim векторів | PASSED
+4 | test_business_math.py | test_formula_2_4_pause_adjusted_timeline_offset - обчислення зміщення мітки з перетином пауз | PASSED
+5 | test_business_math.py | test_i18n_ukrainian_collation_timezones_and_units - абетка ґ/є/і/ї, Europe/Kyiv та метричні/імперські одиниці | PASSED
+6 | test_processing_and_vad.py | test_wav_auto_metadata_vad_analyze_pipeline_and_analytics - повний конвеєр, ідемпотентність, аналітика і uk Markdown | PASSED
+7 | test_processing_and_vad.py | test_gemini_provider_retries_and_falls_back_on_503 - повторні запити та резервне перемикання моделі Gemini при 503 | PASSED
+8 | test_rag_and_timeline.py | test_semantic_search_rag_citations_and_rbac_isolation - pgvector HNSW, фільтр ts_rank > 1e-6, RAG [MM:SS] та RBAC | PASSED
+9 | test_rag_and_timeline.py | test_pause_aware_marker_offset_and_timeline_resync - ресинхронізація мітки після finish IoT із паузою | PASSED
+10 | test_admin_and_export.py | test_admin_rbac_users_uk_sort_and_settings_recalculation - ролі admin, захист останнього адміна, перерахунок ваг | PASSED
+11 | test_admin_and_export.py | test_export_import_backup_restore_and_system_stats - ZIP SHA-256 бекап/відновлення, GDPR та алерт MicroSD < 500 MB | PASSED
+12 | test_certificates_and_security.py | test_x509_ca_server_iot_certificates_and_token_rotation - Root CA, TLS, IoT mTLS, публічний PEM, відкликання й ротація | PASSED
+
+Додатково виконано наскрізну перевірку через підготовлену колекцію Postman (44 запити) на реальному 36,12-секундному україномовному голосовому WAV-записі (16 кГц, моно PCM, середній RMS = 0,13279, SNR = 34,84 дБ, якість «good»). Під час тестування пауза тривалістю 5 с коректно змістила мітку з 23 с до 18 с ([00:18]); локальний ASR faster-whisper small розпізнав 5 реплік із таймкодами; Google Gemini сформував структурований підсумок та витягнув завдання з прив’язаною міткою (після призначення виконавця й дедлайну індекс S = 0,7808); гібридний пошук та RAG повернули рівно 2 релевантні цитати ([00:05] та [00:13]) із підтвердженням grounded = true; налаштування ваг успішно відновлено з ZIP-бекапу після звірки SHA-256, а випуск і відкликання X.509 mTLS-сертифіката зафіксовано в журналі AuditLog.
+ВИСНОВКИ
+У ході лабораторної роботи розроблено та реалізовано бізнес-логіку й підсистему адміністрування серверної частини ПС «VeriMeet». Впроваджено чотири математичні методи обробки даних: аналіз середньоквадратичної енергії та адаптивний VAD (формула 1), ранжування пріоритетів завдань (формула 2), 384-вимірне векторне індексування та гібридний семантичний пошук у pgvector (формула 3) і корекцію часових зміщень міток з урахуванням пауз запису (формула 4). Завдяки модульним інтерфейсам Python Protocol інтегровано локальне розпізнавання мовлення faster-whisper та генерацію верифікованих підсумків, завдань і RAG-відповідей через Google Gemini API.
+Реалізовано рольове адміністрування користувачів і конфігурації системи, моніторинг вільної пам’яті IoT-пристроїв, резервне копіювання БД у форматі ZIP із перевіркою SHA-256, експорт/імпорт даних, українську та англійську локалізацію (абеткове сортування, UTC/IANA час, метричні та імперські одиниці), GDPR-експорт та внутрішній центр сертифікації X.509 PKI. Працездатність підтверджено успішним проходженням усіх 22 тестів pytest на PostgreSQL 16 та повним прогоном 44 запитів Postman із реальним голосовим аудіозаписом. Повний програмний код серверної частини розміщено в репозиторії GitHub (Додаток В).
+ДОДАТОК А
+(обов’язковий)
+Фрагменти програмного коду бізнес-логіки та математичних методів обробки даних
+А.1 - Адаптивний VAD (RMS Energy) та розрахунок пріоритету завдань
+  1 # === app/services/audio_processing.py ===
+  2 def compute_frame_rms(
+  3     samples: np.ndarray, sample_rate_hz: int, frame_ms: int = 20
+  4 ) -> np.ndarray:
+  5     """Split signal into 20-30 ms frames and compute E_RMS = sqrt((1/N) * sum(x_i^2))."""
+  6     if samples.size == 0 or sample_rate_hz <= 0:
+  7         return np.array([], dtype=np.float32)
+  8 
+  9     frame_len = max(1, int(round(sample_rate_hz * frame_ms / 1000.0)))
+ 10     num_full = samples.size // frame_len
+ 11     rms_values: list[float] = []
+ 12 
+ 13     if num_full > 0:
+ 14         framed = samples[: num_full * frame_len].reshape(num_full, frame_len)
+ 15         full_rms = np.sqrt(np.mean(np.square(framed, dtype=np.float64), axis=1))
+ 16         rms_values.extend(float(v) for v in full_rms)
+ 17 
+ 18     remainder = samples[num_full * frame_len :]
+ 19     if remainder.size > 0:
+ 20         tail_rms = float(np.sqrt(np.mean(np.square(remainder, dtype=np.float64))))
+ 21         rms_values.append(tail_rms)
+ 22 
+ 23     return np.asarray(rms_values, dtype=np.float64)
+ 24 
+ 25 
+ 26 def analyze_wav_vad(
+ 27     path: Path,
+ 28     *,
+ 29     base_threshold: float = 0.02,
+ 30     frame_ms: int = 20,
+ 31 ) -> AudioVadResult:
+ 32     """Run RMS Energy calculation and adaptive Voice Activity Detection on a WAV recording."""
+ 33     samples, sample_rate_hz, channels, duration_sec = read_wav_mono(path)
+ 34     rms_frames = compute_frame_rms(samples, sample_rate_hz, frame_ms=frame_ms)
+ 35     if rms_frames.size == 0:
+ 36         raise UnprocessableError("invalid_wav_file")
+ 37 
+ 38     noise_floor_rms = float(np.percentile(rms_frames, 15))
+ 39     adaptive_threshold = max(float(base_threshold), noise_floor_rms * 1.5)
+ 40     active_mask = rms_frames >= adaptive_threshold
+ 41 
+ 42     total_frames = int(rms_frames.size)
+ 43     active_frames = int(np.count_nonzero(active_mask))
+ 44     frame_sec = frame_ms / 1000.0
+ 45 
+ 46     intervals: list[SpeechInterval] = []
+ 47     in_speech = False
+ 48     start_idx = 0
+ 49 
+ 50     for idx, is_active in enumerate(active_mask):
+ 51         if is_active and not in_speech:
+ 52             in_speech = True
+ 53             start_idx = idx
+ 54         elif not is_active and in_speech:
+ 55             in_speech = False
+ 56             start_s = round(start_idx * frame_sec, 3)
+ 57             end_s = round(min(duration_sec, idx * frame_sec), 3)
+ 58             mean_rms = float(np.mean(rms_frames[start_idx:idx]))
+ 59             intervals.append(
+ 60                 SpeechInterval(start_sec=start_s, end_sec=end_s, avg_rms=round(mean_rms, 6))
+ 61             )
+ 62 
+ 63     if in_speech:
+ 64         start_s = round(start_idx * frame_sec, 3)
+ 65         end_s = round(duration_sec, 3)
+ 66         mean_rms = float(np.mean(rms_frames[start_idx:]))
+ 67         intervals.append(
+ 68             SpeechInterval(start_sec=start_s, end_sec=end_s, avg_rms=round(mean_rms, 6))
+ 69         )
+ 70 
+ 71     active_speech_sec = round(sum(i.end_sec - i.start_sec for i in intervals), 3)
+ 72     active_speech_sec = min(round(duration_sec, 3), active_speech_sec)
+ 73     silence_sec = round(max(0.0, duration_sec - active_speech_sec), 3)
+ 74     speech_ratio = round(active_speech_sec / duration_sec, 4) if duration_sec > 0 else 0.0
+ 75 
+ 76     avg_rms_energy = float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
+ 77     peak_rms_energy = float(np.max(rms_frames))
+ 78     speech_rms = float(np.mean(rms_frames[active_mask])) if active_frames > 0 else noise_floor_rms
+ 79     snr_db = round(
+ 80         20.0 * math.log10((speech_rms + 1e-9) / (noise_floor_rms + 1e-9)),
+ 81         2,
+ 82     )
+ 83 
+ 84     if active_frames == 0:
+ 85         quality_status = "silent"
+ 86     elif peak_rms_energy < base_threshold:
+ 87         quality_status = "too_quiet"
+ 88     elif snr_db < 6.0:
+ 89         quality_status = "noisy"
+ 90     else:
+ 91         quality_status = "good"
+ 92 
+ 93     return AudioVadResult(
+ 94         duration_sec=round(duration_sec, 3),
+ 95         sample_rate_hz=sample_rate_hz,
+ 96         channels=channels,
+ 97         frame_ms=frame_ms,
+ 98         total_frames=total_frames,
+ 99         active_frames=active_frames,
+100         avg_rms_energy=round(avg_rms_energy, 6),
+101         peak_rms_energy=round(peak_rms_energy, 6),
+102         noise_floor_rms=round(noise_floor_rms, 6),
+103         adaptive_threshold=round(adaptive_threshold, 6),
+104         active_speech_sec=active_speech_sec,
+105         silence_sec=silence_sec,
+106         speech_ratio=speech_ratio,
+107         snr_db=snr_db,
+108         quality_status=quality_status,
+109         speech_intervals=intervals,
+110     )
+111 
+112 # === app/services/priority_service.py ===
+113 def calculate_task_priority(
+114     *,
+115     semantic_importance: float | None,
+116     due_date: datetime | None,
+117     has_important_marker: bool,
+118     weights: tuple[float, float, float] = (0.4, 0.4, 0.2),
+119     now: datetime | None = None,
+120 ) -> PriorityBreakdown:
+121     """Compute S = w1*C + w2*U + w3*B where U = 1 / (1 + d), d >= 0."""
+122     w1, w2, w3 = weights
+123     c_val = 0.5 if semantic_importance is None else min(1.0, max(0.0, float(semantic_importance)))
+124 
+125     if due_date is not None:
+126         ref_now = _ensure_utc(now or utcnow())
+127         due_utc = _ensure_utc(due_date)
+128         days = max(0.0, (due_utc - ref_now).total_seconds() / 86400.0)
+129         u_val = 1.0 / (1.0 + days)
+130         days_out: float | None = round(days, 3)
+131     else:
+132         u_val = 0.0
+133         days_out = None
+134 
+135     b_val = 1.0 if has_important_marker else 0.0
+136     score = min(1.0, max(0.0, w1 * c_val + w2 * u_val + w3 * b_val))
+137 
+138     return PriorityBreakdown(
+139         semantic_importance_c=round(c_val, 4),
+140         urgency_u=round(u_val, 4),
+141         days_until_due=days_out,
+142         important_marker_b=b_val,
+143         weights=(round(w1, 4), round(w2, 4), round(w3, 4)),
+144         priority_score=round(score, 4),
+145     )
+146 
+147 
+148 def has_nearby_important_marker(
+149     db: Session,
+150     meeting_id: uuid.UUID,
+151     start_sec: float | None,
+152     end_sec: float | None,
+153     *,
+154     proximity_sec: float | None = None,
+155 ) -> bool:
+156     """Return True if an important_moment marker lies within +-proximity_sec of task timestamps."""
+157     if start_sec is None:
+158         return False
+159     if proximity_sec is None:
+160         proximity_sec = float(settings_service.get_rag_config(db)["marker_proximity_sec"])
+161 
+162     window_start = max(0.0, float(start_sec) - proximity_sec)
+163     window_end = float(end_sec if end_sec is not None else start_sec) + proximity_sec
+164     match = db.scalar(
+165         select(MeetingMarker.id).where(
+166             MeetingMarker.meeting_id == meeting_id,
+167             MeetingMarker.marker_type == "important_moment",
+168             MeetingMarker.offset_sec >= window_start,
+169             MeetingMarker.offset_sec <= window_end,
+170         )
+171     )
+172     return match is not None
+173 
+А.2 - Косинусна подібність, гібридний RAG-пошук та синхронізація міток
+  1 # === app/services/embedding_service.py ===
+  2 def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
+  3     """Compute cos(q, d) = (q . d) / (||q|| * ||d||) (MF-6, formula 2.3)."""
+  4     a = np.asarray(vec_a, dtype=np.float64)
+  5     b = np.asarray(vec_b, dtype=np.float64)
+  6     if a.size == 0 or b.size == 0 or a.size != b.size:
+  7         return 0.0
+  8     norm_a = float(np.linalg.norm(a))
+  9     norm_b = float(np.linalg.norm(b))
+ 10     if norm_a == 0.0 or norm_b == 0.0:
+ 11         return 0.0
+ 12     score = float(np.dot(a, b) / (norm_a * norm_b))
+ 13     return round(max(-1.0, min(1.0, score)), 6)
+ 14 
+ 15 
+ 16 def _resize_and_normalize(vec: Sequence[float], target_dim: int = EMBEDDING_DIM) -> list[float]:
+ 17     arr = np.asarray(vec, dtype=np.float64)
+ 18     if arr.size == 0:
+ 19         return [0.0] * target_dim
+ 20     if arr.size > target_dim:
+ 21         arr = arr[:target_dim]
+ 22     elif arr.size < target_dim:
+ 23         arr = np.pad(arr, (0, target_dim - arr.size))
+ 24     norm = float(np.linalg.norm(arr))
+ 25     if norm > 0.0:
+ 26         arr = arr / norm
+ 27     return [round(float(x), 6) for x in arr]
+ 28 
+ 29 
+ 30 class LocalHashedTfidfEmbedder:
+ 31     """Deterministic offline 384-dim embedder using word + char n-gram feature hashing."""
+ 32 
+ 33     provider_name = "local_tfidf"
+ 34 
+ 35     def _extract_features(self, text: str) -> Counter[tuple[str, float]]:
+ 36         features: Counter[tuple[str, float]] = Counter()
+ 37         words = _WORD_RE.findall(text.casefold())
+ 38         for word in words:
+ 39             features[(f"w:{word}", 2.0)] += 1
+ 40             if len(word) >= 3:
+ 41                 for n in (3, 4):
+ 42                     if len(word) >= n:
+ 43                         for i in range(len(word) - n + 1):
+ 44                             features[(f"g{n}:{word[i : i + n]}", 0.65)] += 1
+ 45         return features
+ 46 
+ 47     def embed_one(self, text: str) -> list[float]:
+ 48         vec = np.zeros(EMBEDDING_DIM, dtype=np.float64)
+ 49         features = self._extract_features(text)
+ 50         for (token, base_weight), count in features.items():
+ 51             digest = hashlib.sha256(token.encode("utf-8")).digest()
+ 52             bucket = int.from_bytes(digest[:4], "big") % EMBEDDING_DIM
+ 53             sign = 1.0 if (digest[4] & 1) else -1.0
+ 54             tf = 1.0 + math.log(count)
+ 55             vec[bucket] += sign * base_weight * tf
+ 56 
+ 57         norm = float(np.linalg.norm(vec))
+ 58         if norm > 0.0:
+ 59             vec /= norm
+ 60         return [round(float(x), 6) for x in vec]
+ 61 
+ 62     def embed_texts(self, texts: list[str]) -> list[list[float]]:
+ 63         return [self.embed_one(text) for text in texts]
+ 64 
+ 65 
+ 66 # === app/services/rag_service.py ===
+ 67 _TIMECODE_RE = re.compile(r"\[\d{2}:\d{2}\]")
+ 68 # PostgreSQL ts_rank returns 1e-20 as a non-zero floor for non-matching rows.
+ 69 _MIN_FTS_RANK = 1e-6
+ 70 
+ 71 
+ 72 def semantic_search(
+ 73     db: Session,
+ 74     user: User,
+ 75     query: str,
+ 76     *,
+ 77     meeting_id: uuid.UUID | None = None,
+ 78     limit: int = 10,
+ 79     min_similarity: float = 0.05,
+ 80     mode: Literal["hybrid", "semantic"] = "hybrid",
+ 81 ) -> list[SemanticSearchHit]:
+ 82     """Search transcripts using pgvector HNSW cosine similarity and optional FTS hybrid ranking."""
+ 83     cleaned = query.strip()
+ 84     if not cleaned:
+ 85         return []
+ 86 
+ 87     if meeting_id is not None:
+ 88         meeting_service.get_meeting_checked(db, meeting_id, user)
+ 89 
+ 90     embedder = embedding_service.get_embedding_provider()
+ 91     q_vec = embedder.embed_texts([cleaned])[0]
+ 92 
+ 93     distance_expr = TranscriptSegment.embedding.cosine_distance(q_vec)
+ 94     ts_query = func.plainto_tsquery("simple", cleaned)
+ 95     fts_rank_expr = func.ts_rank(TranscriptSegment.search_vector, ts_query)
+ 96 
+ 97     stmt = (
+ 98         select(
+ 99             TranscriptSegment,
+100             Meeting.title,
+101             distance_expr.label("cosine_dist"),
+102             fts_rank_expr.label("fts_rank"),
+103         )
+104         .join(Meeting, Meeting.id == TranscriptSegment.meeting_id)
+105         .where(TranscriptSegment.embedding.is_not(None))
+106     )
+107 
+108     if meeting_id is not None:
+109         stmt = stmt.where(TranscriptSegment.meeting_id == meeting_id)
+110     elif user.role != "admin":
+111         shared_ids = select(distinct(MeetingParticipant.meeting_id)).where(
+112             MeetingParticipant.user_id == user.id
+113         )
+114         stmt = stmt.where(
+115             or_(Meeting.owner_id == user.id, Meeting.id.in_(shared_ids))
+116         )
+117 
+118     candidate_limit = max(limit * 4, 25)
+119     stmt = stmt.order_by(distance_expr.asc(), TranscriptSegment.start_sec.asc()).limit(
+120         candidate_limit
+121     )
+122     rows = db.execute(stmt).all()
+123 
+124     hits: list[SemanticSearchHit] = []
+125     for seg, meeting_title, _dist, fts_rank in rows:
+126         vec = [float(x) for x in seg.embedding] if seg.embedding is not None else []
+127         cos_sim = embedding_service.cosine_similarity(q_vec, vec)
+128         raw_fts = float(fts_rank or 0.0)
+129         fts_val = raw_fts if raw_fts > _MIN_FTS_RANK else 0.0
+130         if cos_sim < min_similarity and not (mode == "hybrid" and fts_val > 0.0):
+131             continue
+132 
+133         combined = (
+134             round(0.65 * max(0.0, cos_sim) + 0.35 * min(1.0, fts_val * 2.0), 6)
+135             if mode == "hybrid"
+136             else round(cos_sim, 6)
+137         )
+138         hits.append(
+139             SemanticSearchHit(
+140                 segment_id=seg.id,
+141                 meeting_id=seg.meeting_id,
+142                 meeting_title=meeting_title,
+143                 speaker_label=seg.speaker_label,
+144                 start_sec=seg.start_sec,
+145                 end_sec=seg.end_sec,
+146                 timecode=format_timecode(seg.start_sec),
+147                 text=seg.text,
+148                 cosine_similarity=cos_sim,
+149                 fts_rank=round(fts_val, 6),
+150                 combined_score=combined,
+151             )
+152         )
+153 
+154     hits.sort(
+155         key=lambda h: (-h.combined_score, -h.cosine_similarity, h.start_sec),
+156     )
+157 
+158 # === app/services/timeline_service.py ===
+159 def calculate_timeline_offset(
+160     event_time_utc: datetime,
+161     started_at: datetime,
+162     pauses: Sequence[tuple[datetime, datetime]],
+163 ) -> float:
+164     """Compute audio offset delta_t = (t_event - t_start) - sum(delta_t_pause) (MF-7, formula 2.4)."""
+165     t_event = _ensure_utc(event_time_utc)
+166     t_start = _ensure_utc(started_at)
+167 
+168     raw_elapsed = (t_event - t_start).total_seconds()
+169     if raw_elapsed <= 0.0:
+170         return 0.0
+171 
+172     total_pause_before_event = 0.0
+173     for paused_at, resumed_at in pauses:
+174         p_start = _ensure_utc(paused_at)
+175         p_end = _ensure_utc(resumed_at)
+176         if p_start >= t_event:
+177             continue
+178         effective_start = max(p_start, t_start)
+179         effective_end = min(p_end, t_event)
+180         if effective_end > effective_start:
+181             total_pause_before_event += (effective_end - effective_start).total_seconds()
+182 
+183     return round(max(0.0, raw_elapsed - total_pause_before_event), 2)
+184 
+185 
+186 def resolve_marker_offset(
+187     db: Session,
+188     meeting: Meeting,
+189     event_time_utc: datetime,
+190     explicit_offset_sec: float | None,
+191 ) -> float:
+192     """Return explicit offset if supplied, otherwise compute pause-adjusted delta_t from started_at."""
+193     if explicit_offset_sec is not None:
+194         return round(max(0.0, float(explicit_offset_sec)), 2)
+195 
+196     if meeting.started_at is None:
+197         raise UnprocessableError("meeting_start_required")
+198 
+199     pauses = list(
+200         db.execute(
+201             select(RecordingPause.paused_at, RecordingPause.resumed_at)
+202             .where(RecordingPause.meeting_id == meeting.id)
+203             .order_by(RecordingPause.paused_at.asc())
+204         ).all()
+205     )
+206     return calculate_timeline_offset(
+207         event_time_utc,
+208         meeting.started_at,
+209         [(p[0], p[1]) for p in pauses],
+210     )
+211 
+212 
+213 def sync_meeting_markers(db: Session, meeting: Meeting) -> int:
+214     """Recompute offset_sec for all markers of a meeting after pause intervals are updated."""
+215     if meeting.started_at is None:
+216         return 0
+217 
+218     pauses = [
+219         (row[0], row[1])
+220         for row in db.execute(
+221             select(RecordingPause.paused_at, RecordingPause.resumed_at)
+222             .where(RecordingPause.meeting_id == meeting.id)
+223             .order_by(RecordingPause.paused_at.asc())
+224         ).all()
+225     ]
+226     markers = list(
+227         db.scalars(select(MeetingMarker).where(MeetingMarker.meeting_id == meeting.id))
+228     )
+229     if not markers:
+230         return 0
+231 
+232     updated = 0
+233     for marker in markers:
+234         new_offset = calculate_timeline_offset(
+235             marker.event_time_utc, meeting.started_at, pauses
+236         )
+237         if marker.offset_sec != new_offset:
+238             marker.offset_sec = new_offset
+239             db.add(marker)
+240             updated += 1
+241 
+242     if updated > 0:
+243         try:
+244             db.commit()
+245         except SQLAlchemyError as exc:
+246             db.rollback()
+247             raise AppError("db_error", status_code=500) from exc
+248 
+249     return updated
+А.3 - Оркестрація ШІ-конвеєра, перевірка таймкодів підсумку та відмова LLM
+  1 # === app/services/llm_service.py ===
+  2 def validate_summary_grounding(
+  3     items: list[GeneratedSummaryItem],
+  4     segments: list[TranscriptInputSegment],
+  5     max_duration_sec: float | None,
+  6 ) -> list[GeneratedSummaryItem]:
+  7     """Filter generated summary statements to guarantee real audio bounds and segment overlap (BR-3)."""
+  8     if not segments:
+  9         return []
+ 10     transcript_max = max(seg.end_sec for seg in segments)
+ 11     upper_bound = (
+ 12         min(max_duration_sec + 1.5, transcript_max + 1.5)
+ 13         if max_duration_sec is not None
+ 14         else transcript_max + 1.5
+ 15     )
+ 16 
+ 17     verified: list[GeneratedSummaryItem] = []
+ 18     for item in items:
+ 19         start = max(0.0, float(item.start_sec))
+ 20         end = max(start, float(item.end_sec))
+ 21         if end > upper_bound:
+ 22             continue
+ 23         overlaps_segment = any(
+ 24             seg.start_sec <= end + 0.5 and seg.end_sec >= start - 0.5 for seg in segments
+ 25         )
+ 26         if not overlaps_segment:
+ 27             continue
+ 28         verified.append(
+ 29             GeneratedSummaryItem(
+ 30                 section_type=item.section_type,
+ 31                 content=item.content.strip(),
+ 32                 start_sec=round(start, 2),
+ 33                 end_sec=round(end, 2),
+ 34                 model_name=item.model_name,
+ 35             )
+ 36         )
+ 37     return verified
+ 38 
+ 39     def _generate(
+ 40         self, prompt: str, *, temperature: float = 0.15, json_mode: bool = False
+ 41     ) -> str:
+ 42         gen_cfg: dict[str, Any] = {
+ 43             "temperature": temperature,
+ 44             "maxOutputTokens": 2048,
+ 45         }
+ 46         if json_mode:
+ 47             gen_cfg["responseMimeType"] = "application/json"
+ 48         payload = {
+ 49             "contents": [{"parts": [{"text": prompt}]}],
+ 50             "generationConfig": gen_cfg,
+ 51         }
+ 52 
+ 53         last_exc: Exception | None = None
+ 54         for candidate in self._candidate_models():
+ 55             url = (
+ 56                 f"https://generativelanguage.googleapis.com/v1beta/models/"
+ 57                 f"{candidate}:generateContent"
+ 58             )
+ 59             for attempt in range(1, self.max_retries_per_model + 1):
+ 60                 try:
+ 61                     resp = httpx.post(
+ 62                         url,
+ 63                         params={"key": self.api_key},
+ 64                         json=payload,
+ 65                         timeout=settings.llm_timeout_sec,
+ 66                     )
+ 67                     resp.raise_for_status()
+ 68                     candidates = resp.json().get("candidates", [])
+ 69                     parts = candidates[0]["content"]["parts"]
+ 70                     text = "".join(
+ 71                         p["text"]
+ 72                         for p in parts
+ 73                         if isinstance(p, dict) and "text" in p and not p.get("thought")
+ 74                     ).strip()
+ 75                     if not text:
+ 76                         raise ValueError("empty_gemini_response")
+ 77                     self.model_name = candidate
+ 78                     return text
+ 79                 except httpx.HTTPStatusError as exc:
+ 80                     last_exc = exc
+ 81                     status = exc.response.status_code
+ 82                     logger.warning(
+ 83                         "Gemini model %s returned HTTP %s (attempt %d/%d): %s",
+ 84                         candidate,
+ 85                         status,
+ 86                         attempt,
+ 87                         self.max_retries_per_model,
+ 88                         exc.response.text[:300],
+ 89                     )
+ 90                     if status in _GEMINI_RETRYABLE_STATUSES:
+ 91                         if attempt < self.max_retries_per_model:
+ 92                             time.sleep(0.8 * attempt)
+ 93                             continue
+ 94                         break
+ 95                     if status == 404:
+ 96                         break
+ 97                     raise AppError("provider_error", status_code=502) from exc
+ 98                 except (httpx.TimeoutException, httpx.TransportError) as exc:
+ 99                     last_exc = exc
+100                     logger.warning(
+101                         "Gemini model %s network/timeout error (attempt %d/%d): %s",
+102                         candidate,
+103                         attempt,
+104                         self.max_retries_per_model,
+105                         exc,
+106                     )
+107                     if attempt < self.max_retries_per_model:
+108                         time.sleep(0.8 * attempt)
+109                         continue
+110                     break
+111                 except (IndexError, KeyError, ValueError) as exc:
+112                     last_exc = exc
+113                     logger.warning(
+114                         "Gemini model %s returned unexpected payload: %s",
+115                         candidate,
+116                         exc,
+117                     )
+118                     break
+119 
+120         logger.error("All Gemini models failed for request; last error: %s", last_exc)
+121         raise AppError("provider_error", status_code=502) from last_exc
+122 
+123 # === app/services/processing_service.py ===
+124         if vad_chunks_analyzed > 0:
+125             db.commit()
+126 
+127         # 2. MF-3: Batch ASR transcription if requested and needed
+128         should_transcribe = (
+129             options.run_asr
+130             and bool(audio_files)
+131             and (options.overwrite_transcript or not existing_segments)
+132         )
+133         if should_transcribe:
+134             asr = asr_provider or asr_service.get_asr_provider()
+135             used_asr_name = asr.provider_name
+136             asr_segments = asr.transcribe_chunks(
+137                 chunk_paths_with_dur, language=meeting.language
+138             )
+139             if asr_segments:
+140                 batch = [
+141                     TranscriptSegmentIn(
+142                         segment_index=idx,
+143                         speaker_label=seg.speaker_label,
+144                         start_sec=seg.start_sec,
+145                         end_sec=seg.end_sec,
+146                         text=seg.text,
+147                         confidence=seg.confidence,
+148                     )
+149                     for idx, seg in enumerate(asr_segments)
+150                 ]
+151                 existing_segments = knowledge_service.replace_transcript_segments(
+152                     db, meeting, batch
+153                 )
+154 
+155         if not existing_segments:
+156             meeting.status = prev_status
+157             db.add(meeting)
+158             db.commit()
+159             raise UnprocessableError("no_transcript_available")
+160 
+161         # 3. MF-6: Ensure 384-dim embeddings exist for all transcript segments
+162         if options.reindex_embeddings:
+163             embedding_service.index_meeting_segments(db, meeting.id)
+164 
+165         # 4. MF-7: Sync markers against pauses if started_at is set
+166         markers_synced = timeline_service.sync_meeting_markers(db, meeting)
+167 
+168         markers = list(
+169             db.scalars(
+170                 select(MeetingMarker).where(MeetingMarker.meeting_id == meeting.id)
+171             )
+172         )
+173         seg_inputs = [
+174             llm_service.TranscriptInputSegment(
+175                 start_sec=s.start_sec,
+176                 end_sec=s.end_sec,
+177                 text=s.text,
+178                 speaker_label=s.speaker_label,
+179             )
+180             for s in existing_segments
+181         ]
+182         marker_inputs = [
+183             llm_service.MarkerInputItem(
+184                 offset_sec=m.offset_sec,
+185                 marker_type=m.marker_type,
+186                 label=m.label,
+187             )
+188             for m in markers
+189         ]
+190 
+191         rag_cfg = settings_service.get_rag_config(db)
+192         temperature = float(rag_cfg["llm_temperature"])
+193         proximity_sec = float(rag_cfg["marker_proximity_sec"])
+194         audio_durations = [a.duration_sec for a in audio_files if a.duration_sec is not None]
+195         max_audio_dur = float(sum(audio_durations)) if audio_durations else None
+196 
+197         llm = llm_provider or llm_service.get_llm_provider()
+198         if options.generate_summary or options.extract_tasks:
+199             used_llm_name = llm.model_name
+200 
+201         # 5. MF-4: Grounded summary generation with strict interval verification
+202         if options.generate_summary:
+203             raw_summary = llm.generate_summary(
+204                 seg_inputs,
+205                 marker_inputs,
+206                 language=meeting.language,
+207                 temperature=temperature,
+208             )
+209             verified_summary = llm_service.validate_summary_grounding(
+210                 raw_summary, seg_inputs, max_audio_dur
+211             )
+212             db.execute(delete(SummaryItem).where(SummaryItem.meeting_id == meeting.id))
+213             for item in verified_summary:
+214                 db.add(
+215                     SummaryItem(
+216                         meeting_id=meeting.id,
+217                         section_type=item.section_type,
+218                         content=item.content,
+219                         start_sec=item.start_sec,
+220                         end_sec=item.end_sec,
+221                         model_name=item.model_name,
+222                     )
+223                 )
+224             summary_created = len(verified_summary)
+225 
+226         # 6. MF-5: Task extraction & Formula (2.2) priority calculation
+227         if options.extract_tasks:
+228             db.execute(
+229                 delete(Task).where(
+230                     Task.meeting_id == meeting.id,
+231                     Task.status == "pending_approval",
+232                     Task.assignee_id.is_(None),
+233                 )
+234             )
+235             extracted_tasks = llm.extract_tasks(
+236                 seg_inputs,
+237                 marker_inputs,
+238                 language=meeting.language,
+239                 temperature=temperature,
+240             )
+241             weights = settings_service.get_priority_weights(db)
+242             for ext in extracted_tasks:
+243                 has_marker = priority_service.has_nearby_important_marker(
+244                     db,
+245                     meeting.id,
+246                     ext.start_sec,
+247                     ext.end_sec,
+248                     proximity_sec=proximity_sec,
+249                 )
+250                 score = priority_service.calculate_task_priority(
+251                     semantic_importance=ext.semantic_importance,
+252                     due_date=None,
+253                     has_important_marker=has_marker,
+254                     weights=weights,
+255                 ).priority_score
+256                 db.add(
+257                     Task(
+258                         meeting_id=meeting.id,
+259                         title=ext.title,
+260                         description=ext.description,
+261                         source_quote=ext.source_quote,
+262                         start_sec=ext.start_sec,
+263                         end_sec=ext.end_sec,
+264                         status="pending_approval",
+265                         semantic_importance=ext.semantic_importance,
+266                         has_important_marker=has_marker,
+267                         priority_score=score,
+268                     )
+269                 )
+270                 tasks_created += 1
+271 
+272         meeting.status = "processed"
+273         db.add(meeting)
+274         db.add(
+275             AuditLog(
+276                 user_id=actor_user.id,
+277                 action="meeting.process",
+278                 entity_type="meeting",
+279                 entity_id=meeting.id,
+280                 details={
+281                     "vad_chunks": vad_chunks_analyzed,
+282                     "segments": len(existing_segments),
+283                     "summary_items": summary_created,
+284                     "tasks_created": tasks_created,
+285                     "asr_provider": used_asr_name,
+286                     "llm_model": used_llm_name,
+287                 },
+288             )
+289         )
+290         db.commit()
+ДОДАТОК Б
+(обов’язковий)
+Фрагменти програмного коду адміністрування, локалізації та захисту даних
+Б.1 - Локалізація, українське сортування та адміністрування користувачів і налаштувань
+  1 # === app/core/i18n.py ===
+  2 
+  3 
+  4 def format_datetime_local(
+  5     dt_utc: datetime | None, tz_name: str = "Europe/Kyiv", locale: str = "uk"
+  6 ) -> str | None:
+  7     """Convert a UTC datetime into the user's IANA timezone and locale-specific format."""
+  8     if dt_utc is None:
+  9         return None
+ 10     if dt_utc.tzinfo is None:
+ 11         dt_utc = dt_utc.replace(tzinfo=timezone.utc)
+ 12     try:
+ 13         tz = ZoneInfo(tz_name)
+ 14     except ZoneInfoNotFoundError:
+ 15         tz = ZoneInfo("UTC")
+ 16 
+ 17     local_dt = dt_utc.astimezone(tz)
+ 18     offset = local_dt.utcoffset()
+ 19     if offset is None:
+ 20         offset_str = "UTC"
+ 21     else:
+ 22         total_mins = int(offset.total_seconds() // 60)
+ 23         sign = "+" if total_mins >= 0 else "-"
+ 24         hrs, mins = divmod(abs(total_mins), 60)
+ 25         offset_str = f"UTC{sign}{hrs:02d}:{mins:02d}"
+ 26 
+ 27     if locale == "en":
+ 28         return f"{local_dt.strftime('%Y-%m-%d %I:%M:%S %p')} ({offset_str})"
+ 29     return f"{local_dt.strftime('%d.%m.%Y %H:%M:%S')} ({offset_str})"
+ 30 
+ 31 
+ 32 def format_distance(meters: float, unit_system: str = "metric", locale: str = "uk") -> str:
+ 33     """Format physical distance according to metric or imperial measurement units."""
+ 34     if unit_system == "imperial":
+ 35         feet = meters * 3.28084
+ 36         return f"{feet:.1f} ft"
+ 37     unit = "м" if locale == "uk" else "m"
+ 38     return f"{meters:.1f} {unit}"
+ 39 
+ 40 
+ 41 def format_distance_range(
+ 42     min_meters: float, max_meters: float, unit_system: str = "metric", locale: str = "uk"
+ 43 ) -> str:
+ 44     """Format a distance range (e.g. Raspberry Pi Zero 2 W USB mic range 3-4 m) in user units."""
+ 45     if unit_system == "imperial":
+ 46         return f"{min_meters * 3.28084:.1f}-{max_meters * 3.28084:.1f} ft"
+ 47     unit = "м" if locale == "uk" else "m"
+ 48     return f"{min_meters:.1f}-{max_meters:.1f} {unit}"
+ 49 
+ 50 
+ 51 def format_storage_bytes(
+ 52     num_bytes: int, unit_system: str = "metric", locale: str = "uk"
+ 53 ) -> str:
+ 54     """Format storage size in metric (SI) or binary/imperial units with localized unit labels."""
+ 55     if num_bytes < 0:
+ 56         num_bytes = 0
+ 57     if unit_system == "imperial":
+ 58         # Binary MiB / GiB representation for US/imperial tech conventions
+ 59         if num_bytes >= 1024 ** 3:
+ 60             return f"{num_bytes / (1024 ** 3):.2f} GiB"
+ 61         if num_bytes >= 1024 ** 2:
+ 62             return f"{num_bytes / (1024 ** 2):.2f} MiB"
+ 63         if num_bytes >= 1024:
+ 64             return f"{num_bytes / 1024:.1f} KiB"
+ 65         return f"{num_bytes} B"
+ 66 
+ 67     units = ("Б", "КБ", "МБ", "ГБ") if locale == "uk" else ("B", "KB", "MB", "GB")
+ 68     value = float(num_bytes)
+ 69     idx = 0
+ 70     while value >= 1000.0 and idx < len(units) - 1:
+ 71         value /= 1000.0
+ 72         idx += 1
+ 73     if idx == 0:
+ 74         return f"{int(value)} {units[idx]}"
+ 75     return f"{value:.2f} {units[idx]}"
+ 76 
+ 77 
+ 78 def locale_sort_key(value: str | None, locale: str = "uk") -> tuple[tuple[int, int, str], ...]:
+ 79     """Build a collation sort key respecting Ukrainian alphabet order (ґ, є, і, ї) and English."""
+ 80     if not value:
+ 81         return ()
+ 82     text = value.strip().casefold()
+ 83     if locale != "uk":
+ 84         return tuple((0, ord(ch), ch) for ch in text)
+ 85 
+ 86     key_parts: list[tuple[int, int, str]] = []
+ 87     for ch in text:
+ 88         if ch in _UK_ORDER:
+ 89             key_parts.append((1, _UK_ORDER[ch], ch))
+ 90         elif "a" <= ch <= "z":
+ 91             key_parts.append((2, ord(ch), ch))
+ 92         elif ch.isdigit():
+ 93             key_parts.append((0, ord(ch), ch))
+ 94         else:
+ 95             key_parts.append((3, ord(ch), ch))
+ 96     return tuple(key_parts)
+ 97 
+ 98 # === app/services/admin_service.py ===
+ 99 def list_users_admin(
+100     db: Session,
+101     *,
+102     role: str | None = None,
+103     is_active: bool | None = None,
+104     q: str | None = None,
+105     sort_by: str = "name_asc",
+106     locale: str = "uk",
+107     limit: int = 50,
+108     offset: int = 0,
+109 ) -> list[User]:
+110     """List platform users with role/active/search filters and locale-aware sorting."""
+111     stmt = select(User)
+112     if role:
+113         stmt = stmt.where(User.role == role)
+114     if is_active is not None:
+115         stmt = stmt.where(User.is_active == is_active)
+116     if q:
+117         term = f"%{q.strip()}%"
+118         stmt = stmt.where(User.full_name.ilike(term) | User.email.ilike(term))
+119 
+120     users = list(db.scalars(stmt))
+121     if sort_by == "name_desc":
+122         users.sort(key=lambda u: locale_sort_key(u.full_name, locale), reverse=True)
+123     elif sort_by == "created_desc":
+124         users.sort(key=lambda u: u.created_at, reverse=True)
+125     else:
+126         users.sort(key=lambda u: locale_sort_key(u.full_name, locale))
+127 
+128     return users[offset : offset + limit]
+129 
+130 
+131 def create_user_admin(db: Session, data: AdminUserCreate, actor_user: User) -> User:
+132     """Create a user account with any role (including admin) as administrator."""
+133     normalized_email = data.email.strip().lower()
+134     if db.scalar(select(User).where(User.email == normalized_email)) is not None:
+135         raise ConflictError("email_exists")
+136 
+137     user = User(
+138         email=normalized_email,
+139         password_hash=hash_password(data.password),
+140         full_name=data.full_name.strip(),
+141         role=data.role,
+142         locale=data.locale,
+143         timezone=data.timezone,
+144         unit_system=data.unit_system,
+145         is_active=data.is_active,
+146     )
+147     try:
+148         db.add(user)
+149         db.flush()
+150         db.add(
+151             AuditLog(
+152                 user_id=actor_user.id,
+153                 action="admin.user_create",
+154                 entity_type="user",
+155                 entity_id=user.id,
+156                 details={"email": user.email, "role": user.role},
+157             )
+158         )
+159         db.commit()
+160         db.refresh(user)
+161         return user
+162     except SQLAlchemyError as exc:
+163         db.rollback()
+164         raise AppError("db_error", status_code=500) from exc
+165 
+166 
+167 def update_user_admin(
+168     db: Session,
+169     user_id: uuid.UUID,
+170     data: AdminUserUpdate,
+171     actor_user: User,
+172 ) -> User:
+173     """Update user role, active status, or localization preferences with last-admin protection."""
+174     target = db.get(User, user_id)
+175     if target is None:
+176         raise NotFoundError("user_not_found")
+177 
+178     updates = data.model_dump(exclude_unset=True)
+179     new_role = updates.get("role", target.role)
+180     new_active = updates.get("is_active", target.is_active)
+181 
+182     was_active_admin = target.role == "admin" and target.is_active
+183     will_stay_active_admin = new_role == "admin" and new_active
+184     if was_active_admin and not will_stay_active_admin:
+185         active_admins = db.scalar(
+186             select(func.count(User.id)).where(
+187                 User.role == "admin",
+188                 User.is_active.is_(True),
+189             )
+190         )
+191         if int(active_admins or 0) <= 1:
+192             raise ConflictError("admin_cannot_demote_last")
+193 
+194     for field, value in updates.items():
+195         if field == "full_name" and isinstance(value, str):
+196             value = value.strip()
+197         setattr(target, field, value)
+198 
+199     try:
+200         db.add(target)
+201         db.add(
+202             AuditLog(
+203                 user_id=actor_user.id,
+204                 action="admin.user_update",
+205                 entity_type="user",
+206                 entity_id=target.id,
+207                 details=updates,
+208             )
+209         )
+210         db.commit()
+211         db.refresh(target)
+212         return target
+213     except SQLAlchemyError as exc:
+214         db.rollback()
+215         raise AppError("db_error", status_code=500) from exc
+216 
+217 # === app/services/settings_service.py ===
+218 def _validate_setting_payload(key: str, value: dict[str, Any]) -> dict[str, Any]:
+219     if not isinstance(value, dict):
+220         raise UnprocessableError("invalid_setting_value")
+221 
+222     if key == "priority_weights":
+223         try:
+224             w1 = float(value["w1"])
+225             w2 = float(value["w2"])
+226             w3 = float(value["w3"])
+227         except (KeyError, TypeError, ValueError) as exc:
+228             raise UnprocessableError("invalid_setting_value") from exc
+229         if any(w < 0.0 or w > 1.0 for w in (w1, w2, w3)):
+230             raise UnprocessableError("invalid_setting_value")
+231         if abs((w1 + w2 + w3) - 1.0) > 1e-6:
+232             raise UnprocessableError("invalid_setting_value")
+233         return {"w1": round(w1, 4), "w2": round(w2, 4), "w3": round(w3, 4)}
+234 
+235     if key == "vad_rms_threshold":
+236         try:
+237             threshold = float(value["threshold"])
+238             frame_ms = int(value["frame_ms"])
+239         except (KeyError, TypeError, ValueError) as exc:
+240             raise UnprocessableError("invalid_setting_value") from exc
+241         if not (0.0 < threshold <= 1.0) or not (10 <= frame_ms <= 50):
+242             raise UnprocessableError("invalid_setting_value")
+243         return {"threshold": round(threshold, 6), "frame_ms": frame_ms}
+244 
+245     if key == "upload_limits":
+246         try:
+247             max_audio_mb = int(value["max_audio_mb"])
+248             max_photo_mb = int(value["max_photo_mb"])
+249         except (KeyError, TypeError, ValueError) as exc:
+250             raise UnprocessableError("invalid_setting_value") from exc
+251         if not (1 <= max_audio_mb <= 2048) or not (1 <= max_photo_mb <= 100):
+252             raise UnprocessableError("invalid_setting_value")
+253         return {"max_audio_mb": max_audio_mb, "max_photo_mb": max_photo_mb}
+254 
+255     if key == "rag_config":
+256         try:
+257             top_k = int(value["top_k"])
+258             min_sim = float(value["min_similarity"])
+259             proximity = float(value["marker_proximity_sec"])
+260             temp = float(value["llm_temperature"])
+261         except (KeyError, TypeError, ValueError) as exc:
+262             raise UnprocessableError("invalid_setting_value") from exc
+263         if (
+264             not (1 <= top_k <= 20)
+265             or not (0.0 <= min_sim <= 1.0)
+266             or not (0.0 <= proximity <= 120.0)
+267             or not (0.0 <= temp <= 1.0)
+268         ):
+269             raise UnprocessableError("invalid_setting_value")
+270         return {
+271             "top_k": top_k,
+272             "min_similarity": round(min_sim, 4),
+273             "marker_proximity_sec": round(proximity, 2),
+274             "llm_temperature": round(temp, 3),
+275         }
+276 
+277     raise NotFoundError("setting_not_found")
+Б.2 - Резервне копіювання з SHA-256 та керування сертифікатами X.509 PKI
+  1 # === app/services/backup_service.py ===
+  2 def create_backup(
+  3     db: Session,
+  4     storage: LocalFileStorage,
+  5     actor_user: User,
+  6     *,
+  7     locale_override: str | None = None,
+  8 ) -> BackupInfo:
+  9     """Create a SHA-256 verified ZIP snapshot of all database tables and system settings."""
+ 10     now = datetime.now(timezone.utc)
+ 11     backup_id = f"verimeet_{now.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+ 12 
+ 13     tables_data: dict[str, list[dict[str, Any]]] = {}
+ 14     row_counts: dict[str, int] = {}
+ 15 
+ 16     for table_name in SNAPSHOT_TABLE_ORDER:
+ 17         table = Base.metadata.tables.get(table_name)
+ 18         if table is None:
+ 19             continue
+ 20         cols = [c for c in table.columns if c.name != "search_vector"]
+ 21         rows = db.execute(select(*cols)).mappings().all()
+ 22         serialized_rows = [
+ 23             {col.name: _serialize_value(row[col.name]) for col in cols}
+ 24             for row in rows
+ 25         ]
+ 26         tables_data[table_name] = serialized_rows
+ 27         row_counts[table_name] = len(serialized_rows)
+ 28 
+ 29     snapshot_bytes = json.dumps(tables_data, ensure_ascii=False, indent=2).encode("utf-8")
+ 30     snapshot_sha256 = hashlib.sha256(snapshot_bytes).hexdigest()
+ 31 
+ 32     manifest = {
+ 33         "backup_id": backup_id,
+ 34         "created_at_utc": now.isoformat(),
+ 35         "created_by_id": str(actor_user.id),
+ 36         "app_version": settings.app_version,
+ 37         "snapshot_sha256": snapshot_sha256,
+ 38         "row_counts": row_counts,
+ 39     }
+ 40     manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+ 41 
+ 42     buf = io.BytesIO()
+ 43     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+ 44         zf.writestr("manifest.json", manifest_bytes)
+ 45         zf.writestr("snapshot.json", snapshot_bytes)
+ 46 
+ 47     stored = storage.save_bytes("backups", f"{backup_id}.zip", buf.getvalue())
+ 48 
+ 49     try:
+ 50         db.add(
+ 51             AuditLog(
+ 52                 user_id=actor_user.id,
+ 53                 action="admin.backup_create",
+ 54                 entity_type="backup",
+ 55                 details={
+ 56                     "backup_id": backup_id,
+ 57                     "snapshot_sha256": snapshot_sha256,
+ 58                     "size_bytes": stored.size_bytes,
+ 59                 },
+ 60             )
+ 61         )
+ 62         db.commit()
+ 63     except SQLAlchemyError as exc:
+ 64         db.rollback()
+ 65         raise AppError("db_error", status_code=500) from exc
+ 66 
+ 67     eff_locale = locale_override or actor_user.locale
+ 68     return BackupInfo(
+ 69         backup_id=backup_id,
+ 70         filename=f"{backup_id}.zip",
+ 71         size_bytes=stored.size_bytes,
+ 72         size_formatted=format_storage_bytes(
+ 73             stored.size_bytes, actor_user.unit_system, eff_locale
+ 74         ),
+ 75         snapshot_sha256=snapshot_sha256,
+ 76         created_at_utc=manifest["created_at_utc"],
+ 77         created_at_local=format_datetime_local(now, actor_user.timezone, eff_locale),
+ 78         row_counts=row_counts,
+ 79     )
+ 80 
+ 81 
+ 82 def restore_backup(
+ 83     db: Session,
+ 84     storage: LocalFileStorage,
+ 85     backup_id: str,
+ 86     actor_user: User,
+ 87     *,
+ 88     scope: Literal["settings", "full"] = "settings",
+ 89 ) -> BackupRestoreResponse:
+ 90     """Verify SHA-256 integrity of a ZIP backup and restore settings or full DB snapshot."""
+ 91     path = get_backup_path(storage, backup_id)
+ 92     try:
+ 93         with zipfile.ZipFile(path, "r") as zf:
+ 94             manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+ 95             snapshot_bytes = zf.read("snapshot.json")
+ 96     except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
+ 97         raise BadRequestError("backup_corrupted") from exc
+ 98 
+ 99     actual_sha = hashlib.sha256(snapshot_bytes).hexdigest()
+100     if actual_sha != manifest.get("snapshot_sha256"):
+101         raise BadRequestError("backup_corrupted")
+102 
+103     try:
+104         tables_data: dict[str, list[dict[str, Any]]] = json.loads(
+105             snapshot_bytes.decode("utf-8")
+106         )
+107     except ValueError as exc:
+108         raise BadRequestError("backup_corrupted") from exc
+109 
+110     restored_counts: dict[str, int] = {}
+111     recalculated_tasks = 0
+112 
+113     try:
+114         if scope == "settings":
+115             settings_table = Base.metadata.tables["system_settings"]
+116             rows = tables_data.get("system_settings", [])
+117             db.execute(sa.delete(settings_table))
+118             if rows:
+119                 parsed = [
+120                     {
+121                         col.name: _deserialize_column_value(col, row.get(col.name))
+122                         for col in settings_table.columns
+123                     }
+124                     for row in rows
+125                 ]
+126                 db.execute(sa.insert(settings_table), parsed)
+127             restored_counts["system_settings"] = len(rows)
+128         else:
+129             existing_tables = [t for t in SNAPSHOT_TABLE_ORDER if t in Base.metadata.tables]
+130             for table_name in reversed(existing_tables):
+131                 db.execute(sa.delete(Base.metadata.tables[table_name]))
+132 
+133             for table_name in existing_tables:
+134                 table = Base.metadata.tables[table_name]
+135                 rows = tables_data.get(table_name, [])
+136                 if rows:
+137                     cols = [c for c in table.columns if c.name != "search_vector"]
+138                     parsed = [
+139                         {
+140                             col.name: _deserialize_column_value(col, row.get(col.name))
+141                             for col in cols
+142                         }
+143                         for row in rows
+144                     ]
+145                     db.execute(sa.insert(table), parsed)
+146                 restored_counts[table_name] = len(rows)
+147 
+148         actor_id = actor_user.id if db.get(User, actor_user.id) is not None else None
+149         db.add(
+150             AuditLog(
+151                 user_id=actor_id,
+152                 action="admin.backup_restore",
+153                 entity_type="backup",
+154                 details={
+155                     "backup_id": backup_id,
+156                     "scope": scope,
+157                     "restored_tables": restored_counts,
+158                 },
+159             )
+160         )
+161         db.commit()
+162     except SQLAlchemyError as exc:
+163         db.rollback()
+164         raise AppError("db_error", status_code=500) from exc
+165 
+166     if scope == "settings":
+167         recalculated_tasks = priority_service.recalculate_all_tasks(db)
+168 
+169     return BackupRestoreResponse(
+170         backup_id=backup_id,
+171         scope=scope,
+172         restored_tables=restored_counts,
+173         recalculated_tasks=recalculated_tasks,
+174     )
+175 
+176 # === app/services/certificate_service.py ===
+177 def _compute_status(cert: SecurityCertificate, now: datetime) -> tuple[str, int]:
+178     expires = _ensure_utc(cert.expires_at)
+179     days_left = max(0, int((expires - now).total_seconds() // 86400))
+180     if cert.revoked_at is not None:
+181         return "revoked", days_left
+182     if expires <= now:
+183         return "expired", 0
+184     if days_left <= EXPIRING_SOON_DAYS:
+185         return "expiring_soon", days_left
+186     return "valid", days_left
+187 
+188 
+189 def to_certificate_response(cert: SecurityCertificate) -> CertificateResponse:
+190     now = utcnow()
+191     status_val, days_left = _compute_status(cert, now)
+192     return CertificateResponse(
+193         id=cert.id,
+194         device_id=cert.device_id,
+195         cert_type=cert.cert_type,
+196         common_name=cert.common_name,
+197         serial_number=cert.serial_number,
+198         fingerprint_sha256=cert.fingerprint_sha256,
+199         issued_at=cert.issued_at,
+200         expires_at=cert.expires_at,
+201         revoked_at=cert.revoked_at,
+202         revocation_reason=cert.revocation_reason,
+203         status=status_val,
+204         days_remaining=days_left,
+205     )
+206 
+207 
+208 def _generate_rsa_key() -> rsa.RSAPrivateKey:
+209     return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+210 
+211 
+212 def _private_key_pem(key: rsa.RSAPrivateKey) -> bytes:
+213     return key.private_bytes(
+214         encoding=serialization.Encoding.PEM,
+215         format=serialization.PrivateFormat.PKCS8,
+216         encryption_algorithm=serialization.NoEncryption(),
+217     )
+218 
+219 
+220 def _cert_pem(cert: x509.Certificate) -> bytes:
+221     return cert.public_bytes(serialization.Encoding.PEM)
+222 
+223 
+224 def _get_active_ca(db: Session) -> SecurityCertificate | None:
+225     now = utcnow()
+226     return db.scalar(
+227         select(SecurityCertificate)
+228         .where(
+229             SecurityCertificate.cert_type == "ca",
+230             SecurityCertificate.revoked_at.is_(None),
+231             SecurityCertificate.expires_at > now,
+232         )
+233         .order_by(SecurityCertificate.issued_at.desc())
+234     )
+235 
+236 
+237 def _load_ca_material(
+238     db: Session, storage: LocalFileStorage
+239 ) -> tuple[SecurityCertificate, x509.Certificate, rsa.RSAPrivateKey]:
+240     ca_row = _get_active_ca(db)
+241     if ca_row is None:
+242         raise UnprocessableError("ca_not_initialized")
+243 
+244     ca_cert_bytes = storage.read_bytes(ca_row.cert_storage_key)
+245     ca_key_bytes = storage.read_bytes(f"certs/ca_private_{ca_row.serial_number}.key")
+246     ca_cert = x509.load_pem_x509_certificate(ca_cert_bytes)
+247     ca_key = serialization.load_pem_private_key(ca_key_bytes, password=None)
+248     assert isinstance(ca_key, rsa.RSAPrivateKey)
+249     return ca_row, ca_cert, ca_key
+250 
+251 
+252 def init_or_get_ca(
+253     db: Session,
+254     storage: LocalFileStorage,
+255     actor_user: User,
+256     *,
+257     common_name: str = "VeriMeet Root CA",
+258     valid_days: int = 1825,
+259 ) -> tuple[CertificateResponse, bool]:
+260     """Initialize internal VeriMeet Root CA or return existing active CA."""
+261     existing = _get_active_ca(db)
+262     if existing is not None:
+263         return to_certificate_response(existing), False
+264 
+265     ca_key = _generate_rsa_key()
+266     now = utcnow()
+267     expires = now + timedelta(days=valid_days)
+268     serial = x509.random_serial_number()
+269     serial_hex = format(serial, "x")
+270 
+271     subject = issuer = x509.Name(
+272         [
+273             x509.NameAttribute(NameOID.ORGANIZATION_NAME, "VeriMeet"),
+274             x509.NameAttribute(NameOID.COMMON_NAME, common_name.strip()),
+275         ]
+276     )
+277     cert = (
+278         x509.CertificateBuilder()
+279         .subject_name(subject)
+280         .issuer_name(issuer)
+281         .public_key(ca_key.public_key())
+282         .serial_number(serial)
+283         .not_valid_before(now - timedelta(minutes=1))
+284         .not_valid_after(expires)
+285         .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+286         .add_extension(
+287             x509.KeyUsage(
+288                 digital_signature=True,
+289                 content_commitment=False,
+290                 key_encipherment=False,
+291                 data_encipherment=False,
+292                 key_agreement=False,
+293                 key_cert_sign=True,
+294                 crl_sign=True,
+295                 encipher_only=False,
+296                 decipher_only=False,
+297             ),
+298             critical=True,
+299         )
+300         .add_extension(
+301             x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()),
+302             critical=False,
+303         )
+304         .sign(ca_key, hashes.SHA256())
+305     )
+306 
+307     cert_bytes = _cert_pem(cert)
+308     key_bytes = _private_key_pem(ca_key)
+309     fingerprint = cert.fingerprint(hashes.SHA256()).hex()
+310 
+311     stored_cert = storage.save_bytes("certs", f"ca_{serial_hex}.pem", cert_bytes)
+312     storage.save_bytes("certs", f"ca_private_{serial_hex}.key", key_bytes)
+313 
+314     row = SecurityCertificate(
+315         cert_type="ca",
+316         common_name=common_name.strip(),
+317         serial_number=serial_hex,
+318         fingerprint_sha256=fingerprint,
+319         cert_storage_key=stored_cert.storage_key,
+320         issued_at=now,
+321         expires_at=expires,
+322         created_by_id=actor_user.id,
+323     )
+324     try:
+325         db.add(row)
+326         db.flush()
+327         db.add(
+328             AuditLog(
+329                 user_id=actor_user.id,
+330                 action="cert.ca_init",
+331                 entity_type="security_certificate",
+332                 entity_id=row.id,
+333                 details={"common_name": row.common_name, "serial_number": serial_hex},
+334             )
+335         )
+336         db.commit()
+337         db.refresh(row)
+338     except SQLAlchemyError as exc:
+339         db.rollback()
+340         raise AppError("db_error", status_code=500) from exc
+341 
+342     return to_certificate_response(row), True
+ДОДАТОК В
+(довідковий)
+Посилання на репозиторій програмного коду
+Повний програмний код серверної частини програмної системи «VeriMeet», специфікація REST API, міграції бази даних, набір автоматизованих тестів та матеріали для перевірки розміщено у відкритому Git-репозиторії проєкту на платформі GitHub:
+Репозиторій GitHub: https://github.com/blchk07/Verimeet (основна гілка main, каталог серверної частини backend/).
+Основні складові серверної частини в репозиторії:
+- backend/app/ - вихідний код застосунку FastAPI (модулі бізнес-логіки app/services/, маршрути app/api/v1/, ORM-моделі app/models/, схеми app/schemas/ та локалізація app/core/i18n.py);
+- backend/alembic/ - сценарії міграцій бази даних PostgreSQL 16 із розширенням pgvector (включно з 0002_security_certificates_and_rag_settings.py);
+- backend/tests/ - модульні та інтеграційні тести pytest (22 тестові сценарії для ЛР № 2 та ЛР № 3);
+- backend/docs/openapi.json - актуальна специфікація OpenAPI 3.1 (60 маршрутів, 77 HTTP-операцій);
+- backend/docs/diagrams/ - вихідні файли PlantUML UML-діаграм діяльності та взаємодії;
+- backend/docs/verimeet_lab3.postman_collection.json - сценарна колекція Postman (44 запити) для комплексної перевірки бізнес-логіки й адміністрування.

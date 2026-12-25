@@ -1,0 +1,1052 @@
+МІНІСТЕРСТВО ОСВІТИ І НАУКИ УКРАЇНИ
+ХАРКІВСЬКИЙ НАЦІОНАЛЬНИЙ УНІВЕРСИТЕТ
+РАДІОЕЛЕКТРОНІКИ
+Кафедра програмної інженерії
+
+
+
+
+ЗВІТ
+з лабораторної роботи № 4
+з дисципліни «Аналіз та рефакторинг коду програмного забезпечення»
+Тема: «Розробка IoT клієнта
+(бізнес-логіки та функцій налаштування)»
+Програмна система «VeriMeet»
+
+
+
+
+
+Виконав:
+студент гр. ПЗПІ-24-2
+Бєлей Максим Сергійович
+Перевірив:
+асист. кафедри ПІ
+Дашенков Д. С.
+
+
+
+
+
+
+Харків 2026
+
+
+МЕТА РОБОТИ
+
+Розробка, програмна реалізація та перевірка IoT-клієнта програмної системи «VeriMeet» для платформи Raspberry Pi Zero 2 W: проєктування модульної архітектури та UML-діаграм прецедентів і діяльності, реалізація бізнес-логіки локального запису з обов’язковою згодою й світлодіодною індикацією, математичних методів обробки аудіосигналу та часових зміщень, офлайн-черги SQLite WAL і захищеної синхронізації з сервером, а також функцій налаштування, локалізації й інтернаціоналізації через локальний REST API.
+
+1 БУДОВА ТА АРХІТЕКТУРА IoT-КЛІЄНТА
+
+
+1.1 Архітектурні рішення, апаратний шар (HAL) та переносимість
+
+Програмне забезпечення IoT-клієнта розміщено в каталозі iot_client/app/ і поділено на незалежні модулі за призначенням: hardware.py відповідає за роботу з контактами GPIO; audio_capture.py реалізує захоплення звуку з мікрофона, WAV-файлу або синтетичного генератора; dsp.py виконує обчислення RMS-енергії, адаптивного VAD, ресемплінгу та часових зміщень міток; storage_db.py керує локальною чергою SQLite у режимі WAL; recorder.py реалізує автомат станів і трипотоковий запис WAV-блоків; sync_client.py виконує HTTPS-синхронізацію із центральним сервером; config.py та i18n.py забезпечують валідацію конфігурації й локалізацію; local_api.py надає захищений локальний REST API на порту 8080, а cli.py забезпечує запуск і керування з командного рядка.
+Оскільки фізична плата Raspberry Pi Zero 2 W перебуває у процесі постачання, апаратний шар ізольовано в класі HardwareController (модуль hardware.py) поверх стандартної бібліотеки gpiozero. У режимі simulated використовується віртуальна фабрика контактів MockFactory, що дозволяє виконувати повну емуляцію апаратної логіки на робочому ПК без зміни коду бізнес-логіки. Для перенесення на реальну плату під керуванням Raspberry Pi OS Bookworm достатньо змінити параметр hardware_mode на rpi_gpio, після чого підключається системний драйвер LGPIOFactory (пакет lgpio).
+Фізичну тактову кнопку підключено до контакту GPIO17 із внутрішнім підтягуючим резистором (pull_up=True) та програмним антидребезгом (bounce_time=0,05 с). Реалізовано два режими натискання: коротке натискання (менше 2 с) керує циклом «старт - пауза - відновлення», а довге утримання (hold_time=2,0 с) безпечно зупиняє зустріч, зберігає останній аудіоблок і вимикає індикатор. Прапорець _held_triggered унеможливлює повторне спрацьовування обробника відпускання після завершення довгого натискання. Світлодіодний індикатор на контакті GPIO27 підтримує чотири стани: off (очікування), recording (постійне світіння під час запису), paused (повільне блимання 0,6 / 0,6 с) та error (швидке блимання 0,15 / 0,15 с при помилці або нестачі пам’яті).
+Захоплення аудіо у модулі audio_capture.py підтримує реальний мікрофон через бібліотеку sounddevice (із вибором індексу пристрою введення та автоматичним лінійним ресемплінгом із рідної частоти 44,1 або 48 кГц у 16 кГц моно для faster-whisper), читання тестового WAV-файлу та детермінований синтетичний сигнал для автотестів.
+
+1.2 Діаграма прецедентів IoT-клієнта
+
+Для формалізації сценаріїв взаємодії з пристроєм побудовано UML-діаграму прецедентів (рисунок 1). Виділено чотирьох акторів: «Організатор зустрічі», «Учасник зустрічі», «Android-застосунок» та зовнішній «Backend API (VeriMeet)». Сценарій відновлення недозакритих файлів після збою живлення подано через відношення <<extend>> до локального зберігання, а керування записом фізичною кнопкою GPIO17 охоплює старт, паузу, відновлення та зупинку утриманням.
+
+[Рисунок 1 - UML-діаграма прецедентів IoT-клієнта ПС «VeriMeet»]
+
+
+2 РОЗРОБКА БІЗНЕС-ЛОГІКИ ТА ФУНКЦІЙ НАЛАШТУВАННЯ
+
+
+2.1 Математичні методи обробки сигналу та часових зміщень
+
+Обчислювальні функції IoT-клієнта зосереджено в модулі dsp.py (Додаток А, А.1) і побудовано на бібліотеці numpy. Звуковий потік розбивається на кадри тривалістю 20 мс (320 відліків при частоті 16 кГц). Для кожного кадру функція compute_rms обчислює середньоквадратичну енергію за формулою (1), а функція compute_dbfs переводить її у децибели повної шкали з додаванням константи 1e-9 для захисту від логарифма нуля:
+    E_RMS = sqrt((1 / N) * sum(x_i^2))    (1)
+де xᵢ - нормована амплітуда i-го дискретного відліку сигналу у діапазоні [-1,0; 1,0]; N - кількість відліків у поточному кадрі. Клас AdaptiveVadTracker зберігає історію останніх 250 кадрів і визначає рівень фонового шуму як 15-й перцентиль енергії. Адаптивний поріг детекції мовлення обчислюється як max(T_base, P_15 · 1,5), де перші 5 кадрів використовуються для прогріву оцінки шуму. Додатково визначаються співвідношення сигнал/шум (SNR, дБ), факт перевантаження мікрофона (кліпінг при |x| ≥ 0,99) та категорія якості сигналу: silent, too_quiet, noisy (SNR < 6 дБ) або good.
+Для прив’язки міток «Важливий момент», створених під час розмови, до чистої шкали часу аудіодоріжки функція calculate_marker_offset реалізує формулу (2) із відніманням лише тих інтервалів пауз, які перетинаються з відрізком [t_start; t_event]:
+    delta_t = (t_event - t_start) - sum(overlap([t_pause,j; t_resume,j], [t_start; t_event]))    (2)
+де t_event - скоригований час створення мітки у шкалі UTC; t_start - час початку сесії запису; t_pause,j та t_resume,j - межі j-ї паузи. Орієнтовний залишок часу запису на картці MicroSD оцінює функція estimate_remaining_minutes виходячи з бітрейту PCM 16 кГц 16 біт моно (приблизно 1,92 МБ/хв).
+
+2.2 Надійність запису, офлайн-черга та діаграма діяльності
+
+Основний конвеєр запису в модулі recorder.py (клас MeetingRecorder, Додаток А, А.2) реалізує вимоги LE-1 (заборона прихованого запису) і BR-4 (контроль резерву MicroSD). Перед стартом сесії послідовно перевіряються: відсутність активної сесії (HTTP 409), явне підтвердження згоди consent_confirmed (HTTP 422), вільний обсяг MicroSD не нижче min_free_storage_mb (за замовчуванням 500 МБ, інакше HTTP 507 і режим LED error), а також фактичний стан світлодіода через is_led_on() після його увімкнення (якщо контакт не перейшов у стан активного світіння, запис блокується з HTTP 500). Автоназва сесії формується у локальному часовому поясі пристрою (Europe/Kyiv), тоді як у базі даних мітки часу зберігаються строго у шкалі UTC.
+Для виключення пропусків звуку застосовано трипотокову схему: потік захоплення аудіо передає кадри в чергу, робочий потік _writer_loop формує 30-секундні WAV-блоки з перевіркою залишку MicroSD також під час запису, виконує примусовий запис буферів операційної системи через flush() та os.fsync(), обчислює контрольну суму SHA-256 і акустичні метрики VAD. Усі метадані зберігаються в локальній БД SQLite у режимі WAL (модуль storage_db.py, чотири таблиці: sessions, audio_chunks, pauses, markers). При запуску клієнта метод recover_orphaned_chunks виявляє недозакриті файли після аварійного вимкнення живлення, виправляє поля розмірів RIFF/data у заголовку функцією repair_truncated_wav_header, перераховує SHA-256 та повертає блоки у чергу синхронізації.
+Оскільки плата Raspberry Pi Zero 2 W не має вбудованої батарейки RTC, метод set_clock_offset (маршрут POST /local/time-sync) зберігає поправку clock_offset_sec між системним годинником плати та часом смартфона. Додатково підтримується автопауза при тривалій тиші з фіксацією інтервалу паузи у таблиці pauses.
+Передавання даних на сервер (патерн Store-and-Forward) виконує фоновий потік SyncWorker (кожні 10 с) і клас BackendSyncClient (Додаток А, А.2). М’ютекс _sync_lock запобігає гонці потоків при одночасному запуску фонової та ручної синхронізації. Відправлення відбувається строго у чотири кроки: 1) реєстрація сесії (POST /api/v1/device/sessions); 2) завантаження завершених WAV-блоків із заголовком X-Checksum-SHA256 (POST /api/v1/meetings/{id}/audio); 3) завершення сесії з масивом пауз (POST /api/v1/device/sessions/{id}/finish); 4) синхронізація міток (POST /api/v1/meetings/{id}/markers). Відповідь HTTP 409 трактується як успішний результат ідемпотентної операції, коди 401/403 зупиняють чергу зі статусом auth_error, а тимчасові збої мережі чи 503 обробляються з експоненційним інтервалом повтору. Повний алгоритм роботи показано на UML-діаграмі діяльності (рисунок 2).
+
+[Рисунок 2 - UML-діаграма діяльності IoT-клієнта ПС «VeriMeet»]
+
+
+2.3 Функції налаштування, локальний REST API та інтернаціоналізація
+
+Конфігурацію пристрою описано схемою Pydantic v2 IoTConfig і класом ConfigStore (модуль config.py, Додаток Б, Б.1). Перевіряються коректність URL сервера, назва часового поясу IANA, допустимі інтервали автопаузи та відмінність номерів контактів GPIO для кнопки й світлодіода. Підтримується перекриття параметрів змінними середовища VERIMEET_IOT_*, атомарне збереження device_config.json через тимчасовий файл і os.replace(), експорт без секретів, імпорт, скидання до типових значень та ротація ключа X-Local-Api-Key. Секретні токени при читанні через API маскуються у форматі ****xxxx функцією mask_secret.
+Локалізацію та інтернаціоналізацію реалізовано в модулі i18n.py (Додаток Б, Б.1): двомовні повідомлення uk/en із пріоритетом заголовка Accept-Language, кодування UTF-8 (напрям ltr), переведення UTC у локальний час IANA через ZoneInfo, форматування обсягів пам’яті й рекомендованої дистанції до мікрофона у метричній (ГБ, м) або імперській (GiB, ft) системах, а також сортування назв сесій за українською абеткою (ґ, є, і, ї).
+Локальний REST API на базі FastAPI (модуль local_api.py, Додаток Б, Б.2) захищено заголовком X-Local-Api-Key із порівнянням через hmac.compare_digest (відкриті без ключа лише /local/health і /simulator). Передбачено також тестовий маршрут POST /local/provision, який виконує одноразову прив’язку пристрою під акаунтом організатора/адміністратора, зберігаючи лише отриманий device_token і відразу очищаючи пароль та JWT із пам’яті. Специфікація OpenAPI 3.1 (iot_client/docs/openapi.json) налічує 21 HTTP-операцію на 20 маршрутах (таблиця 1).
+
+Таблиця 1 - Специфікація локального REST API IoT-клієнта
+№ | Метод | Шлях API | Авторизація | Призначення | Коди
+1 | GET | /local/health | Публічний | Перевірка стану IoT-клієнта | 200
+2 | GET | /simulator | Публічний | Вебконсоль симулятора | 200
+3 | GET | /local/status | X-Local-Api-Key | Повний стан пристрою та VAD-метрики | 200, 401
+4 | POST | /local/time-sync | X-Local-Api-Key | Калібрування годинника пристрою | 200, 401, 422
+5 | POST | /local/session/start | X-Local-Api-Key | Почати запис (із перевіркою LE-1 і BR-4) | 200, 401, 409, 422, 500, 507
+6 | POST | /local/session/pause | X-Local-Api-Key | Поставити запис на паузу | 200, 401, 409
+7 | POST | /local/session/resume | X-Local-Api-Key | Відновити запис після паузи | 200, 401, 409
+8 | POST | /local/session/stop | X-Local-Api-Key | Зупинити запис та поставити в чергу | 200, 401, 409
+9 | POST | /local/button/press | X-Local-Api-Key | Емуляція кнопки GPIO17 | 200, 401, 409, 422, 500, 507
+10 | POST | /local/session/markers | X-Local-Api-Key | Додати мітку «Важливий момент» (ф. 2.4) | 200, 401, 409, 422
+11 | GET | /local/sessions | X-Local-Api-Key | Локальна черга сесій (SQLite WAL) | 200, 401, 422
+12 | GET | /local/sessions/{local_session_id}/chunks/{chunk_index}/download | X-Local-Api-Key | Завантажити локальний WAV-блок | 200, 401, 404
+13 | POST | /local/sync/trigger | X-Local-Api-Key | Запустити синхронізацію зараз | 200, 401
+14 | POST | /local/provision | X-Local-Api-Key | Швидка прив’язка пристрою до сервера | 200, 401, 422, 502
+15 | GET | /local/audio-devices | X-Local-Api-Key | Список доступних мікрофонів | 200, 401
+16 | GET | /local/config | X-Local-Api-Key | Переглянути конфігурацію (секрети замасковано) | 200, 401, 422
+17 | PATCH | /local/config | X-Local-Api-Key | Оновити параметри пристрою | 200, 401, 422
+18 | POST | /local/config/reset | X-Local-Api-Key | Скинути налаштування до типових | 200, 401
+19 | GET | /local/config/export | X-Local-Api-Key | Експортувати конфігурацію (без секретів) | 200, 401
+20 | POST | /local/config/import | X-Local-Api-Key | Імпортувати конфігурацію з JSON | 200, 401, 422
+21 | POST | /local/config/rotate-local-key | X-Local-Api-Key | Змінити локальний ключ X-Local-Api-Key | 200, 401
+
+
+3 ПЕРЕВІРКА РОБОТИ IoT-КЛІЄНТА
+
+Функціональну й математичну перевірку IoT-клієнта виконано за допомогою pytest (каталог iot_client/tests/). Усі 18 автоматизованих тестів пройдено успішно (18 passed). Перелік тестових модулів і перевірюваних сценаріїв наведено в таблиці 2.
+
+Таблиця 2 - Результати автоматизованого тестування IoT-клієнта
+№ | Модуль тестування | Тестова функція та сценарій | Результат
+1 | test_dsp_and_math.py | test_formula_2_1_rms_and_dbfs - перевірка RMS-енергії та dBFS на синусоїді | PASSED
+2 | test_dsp_and_math.py | test_adaptive_vad_and_quality_classification - адаптивний поріг, SNR і якість | PASSED
+3 | test_dsp_and_math.py | test_resample_48k_to_16k - лінійний ресемплінг 48 кГц у 16 кГц моно | PASSED
+4 | test_dsp_and_math.py | test_formula_2_4_pause_adjusted_marker_offset - зсув мітки з урахуванням пауз | PASSED
+5 | test_dsp_and_math.py | test_estimate_remaining_minutes_microsd - оцінка залишку запису на MicroSD | PASSED
+6 | test_local_api_and_config.py | test_local_api_auth_simulator_and_config_masking - X-Local-Api-Key, маскування ****xxxx | PASSED
+7 | test_local_api_and_config.py | test_i18n_units_ukrainian_collation_and_chunk_download - uk/en, GiB/ft, ґ<і, WAV | PASSED
+8 | test_recorder_and_hardware.py | test_le1_blocks_recording_without_consent_or_led - блокування 422/500 (LE-1) | PASSED
+9 | test_recorder_and_hardware.py | test_br4_blocks_recording_on_low_microsd - блокування 507 та LED error (BR-4) | PASSED
+10 | test_recorder_and_hardware.py | test_gpio_button_chunked_recording_pause_marker_and_sha256 - цикл GPIO17 і SHA-256 | PASSED
+11 | test_recorder_and_hardware.py | test_clock_offset_calibration - калібрування часу без RTC (/local/time-sync) | PASSED
+12 | test_recorder_and_hardware.py | test_auto_pause_on_silence_records_pause_interval - автопауза при тиші | PASSED
+13 | test_recorder_and_hardware.py | test_crash_recovery_repairs_truncated_wav_header - відновлення битого WAV | PASSED
+14 | test_recorder_and_hardware.py | test_gpio_button_long_press_stops_recording - зупинка утриманням GPIO17 (2 с) | PASSED
+15 | test_sync_and_offline.py | test_offline_queue_syncs_in_deterministic_order - 4-кроковий порядок синхронізації | PASSED
+16 | test_sync_and_offline.py | test_sync_handles_409_idempotency_and_401_auth_error - ідемпотентність 409 і 401 | PASSED
+17 | test_sync_and_offline.py | test_sync_exponential_backoff_on_server_503 - експоненційний backoff на 503 | PASSED
+18 | test_sync_and_offline.py | test_provision_with_account_registers_and_re_pairs_existing - прив’язка через акаунт | PASSED
+
+Додатково виконано інтерактивну перевірку через вбудовану вебконсоль симулятора (/simulator) із реальним мікрофоном ПК. Підтверджено коректне відображення живих показників RMS, dBFS і SNR, спрацьовування запобіжників LE-1 (422 без згоди) та BR-4 (507 при тестовому ліміті MicroSD = 200 МБ), роботу короткого натискання й утримання кнопки GPIO17 (2 с), збереження локальної черги SQLite WAL в офлайн-режимі, перемикання uk/en і metric/imperial та подальшу синхронізацію із сервером через HTTPS.
+
+ВИСНОВКИ
+
+У ході лабораторної роботи № 4 розроблено та перевірено програмне забезпечення IoT-клієнта ПС «VeriMeet» для платформи Raspberry Pi Zero 2 W. Побудовано UML-діаграми прецедентів і діяльності, ізольовано апаратний шар поверх gpiozero (MockFactory на ПК та LGPIOFactory для реальної плати) і реалізовано керування кнопкою GPIO17 (коротке натискання та утримання 2 с) і світлодіодом GPIO27 у чотирьох режимах.
+Реалізовано математичні методи обробки аудіосигналу (RMS-енергія та адаптивний VAD за формулою (1), ресемплінг до 16 кГц моно), корекцію часових зміщень міток із урахуванням пауз (формула (2)) та оцінку залишку MicroSD. Впроваджено запобіжники LE-1 і BR-4, трипотоковий запис 30-секундних WAV-блоків із os.fsync() та SHA-256, локальну чергу SQLite WAL з аварійним відновленням заголовків WAV, чотирикрокову HTTPS-синхронізацію з м’ютексом _sync_lock, локальний REST API (21 операція) з аутентифікацією X-Local-Api-Key, атомарною конфігурацією Pydantic v2 і локалізацією uk/en. Працездатність підтверджено успішним виконанням усіх 18 тестів pytest.
+
+ДОДАТОК А
+(обов’язковий)
+Фрагменти програмного коду бізнес-логіки IoT-клієнта
+
+
+А.1 - Адаптивний VAD, ресемплінг, зміщення міток і залишок MicroSD
+
+  1 # === iot_client/app/dsp.py ===
+  2 def compute_rms(samples: np.ndarray) -> float:
+  3     """Compute E_RMS = sqrt((1 / N) * sum(x_i^2)) for normalized float samples in [-1, 1]."""
+  4     if samples.size == 0:
+  5         return 0.0
+  6     return float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
+  7 
+  8 
+  9 def compute_dbfs(rms: float) -> float:
+ 10     """Convert linear RMS energy in [0, 1] to decibels relative to full scale (dBFS)."""
+ 11     return round(20.0 * math.log10(max(0.0, rms) + 1e-9), 2)
+ 12 
+ 13 
+ 14 def resample_pcm_mono(samples: np.ndarray, src_rate: int, dst_rate: int) -> np.ndarray:
+ 15     """Lightweight linear resampling for USB microphones running at 44.1 or 48 kHz."""
+ 16     if samples.size == 0 or src_rate <= 0 or dst_rate <= 0 or src_rate == dst_rate:
+ 17         return samples.astype(np.float32, copy=False)
+ 18     target_len = max(1, int(round(samples.size * float(dst_rate) / float(src_rate))))
+ 19     x_old = np.linspace(0.0, 1.0, samples.size, endpoint=False)
+ 20     x_new = np.linspace(0.0, 1.0, target_len, endpoint=False)
+ 21     return np.interp(x_new, x_old, samples).astype(np.float32)
+ 22 
+ 23 
+ 24 def _classify_quality(
+ 25     *,
+ 26     has_active_speech: bool,
+ 27     peak_rms: float,
+ 28     base_threshold: float,
+ 29     snr_db: float,
+ 30 ) -> str:
+ 31     if not has_active_speech:
+ 32         return "silent"
+ 33     if peak_rms < base_threshold:
+ 34         return "too_quiet"
+ 35     if snr_db < 6.0:
+ 36         return "noisy"
+ 37     return "good"
+ 38 
+ 39 
+ 40 class AdaptiveVadTracker:
+ 41     """Sliding-window adaptive Voice Activity Detection tracker (MF-2, formula 2.1)."""
+ 42 
+ 43     def __init__(
+ 44         self,
+ 45         *,
+ 46         base_threshold: float = 0.02,
+ 47         noise_multiplier: float = 1.5,
+ 48         history_frames: int = 250,
+ 49     ) -> None:
+ 50         self.base_threshold = float(base_threshold)
+ 51         self.noise_multiplier = float(noise_multiplier)
+ 52         self._rms_history: deque[float] = deque(maxlen=max(10, history_frames))
+ 53         self._speech_rms_history: deque[float] = deque(maxlen=max(10, history_frames))
+ 54 
+ 55     def process_frame(self, samples: np.ndarray) -> LiveDspMetrics:
+ 56         rms = compute_rms(samples)
+ 57         dbfs = compute_dbfs(rms)
+ 58         clipping = bool(samples.size > 0 and np.max(np.abs(samples)) >= 0.99)
+ 59 
+ 60         self._rms_history.append(rms)
+ 61         if len(self._rms_history) < 5:
+ 62             noise_floor = min(self._rms_history) if rms < self.base_threshold else 0.0
+ 63             adaptive_threshold = self.base_threshold
+ 64         else:
+ 65             noise_floor = float(np.percentile(np.asarray(self._rms_history, dtype=np.float64),
+ 66                 15))
+ 67             adaptive_threshold = max(self.base_threshold, noise_floor * self.noise_multiplier)
+ 68         is_speech = rms >= adaptive_threshold or clipping
+ 69 
+ 70         if is_speech:
+ 71             self._speech_rms_history.append(rms)
+ 72 
+ 73         speech_rms = (
+ 74             float(np.mean(self._speech_rms_history))
+ 75             if self._speech_rms_history
+ 76             else noise_floor
+ 77         )
+ 78         snr_db = round(20.0 * math.log10((speech_rms + 1e-9) / (noise_floor + 1e-9)), 2)
+ 79         peak_rms = max(self._rms_history)
+ 80         quality = _classify_quality(
+ 81             has_active_speech=bool(self._speech_rms_history),
+ 82             peak_rms=peak_rms,
+ 83             base_threshold=self.base_threshold,
+ 84             snr_db=snr_db,
+ 85         )
+ 86 
+ 87         return LiveDspMetrics(
+ 88             rms_energy=round(rms, 6),
+ 89             dbfs=dbfs,
+ 90             noise_floor_rms=round(noise_floor, 6),
+ 91             adaptive_threshold=round(adaptive_threshold, 6),
+ 92             snr_db=snr_db,
+ 93             is_speech=is_speech,
+ 94             clipping_detected=clipping,
+ 95             quality_status=quality,
+ 96         )
+ 97 
+ 98 # === iot_client/app/dsp.py ===
+ 99 def calculate_marker_offset(
+100     event_time_utc: datetime,
+101     started_at_utc: datetime,
+102     pauses: Sequence[tuple[datetime, datetime]],
+103 ) -> float:
+104     """Compute delta_t = (t_event - t_start) - sum(overlap(pause, [t_start, t_event])) (MF-7)."""
+105     t_event = _ensure_utc(event_time_utc)
+106     t_start = _ensure_utc(started_at_utc)
+107 
+108     raw_elapsed = (t_event - t_start).total_seconds()
+109     if raw_elapsed <= 0.0:
+110         return 0.0
+111 
+112     pause_total = 0.0
+113     for paused_at, resumed_at in pauses:
+114         p_start = _ensure_utc(paused_at)
+115         p_end = _ensure_utc(resumed_at)
+116         if p_start >= t_event:
+117             continue
+118         eff_start = max(p_start, t_start)
+119         eff_end = min(p_end, t_event)
+120         if eff_end > eff_start:
+121             pause_total += (eff_end - eff_start).total_seconds()
+122 
+123     return round(max(0.0, raw_elapsed - pause_total), 2)
+124 
+125 
+126 def estimate_remaining_minutes(
+127     free_mb: int,
+128     min_free_mb: int,
+129     sample_rate_hz: int,
+130     channels: int = 1,
+131     sample_width_bytes: int = 2,
+132 ) -> float:
+133     """Estimate remaining continuous PCM WAV recording time in minutes above reserve threshold."""
+134     usable_bytes = max(0, free_mb - min_free_mb) * 1024 * 1024
+135     bytes_per_minute = max(1, sample_rate_hz * channels * sample_width_bytes * 60)
+136     return round(usable_bytes / float(bytes_per_minute), 1)
+
+
+А.2 - Апаратний шар gpiozero, контроль LE-1/BR-4, відновлення WAV та синхронізація
+
+  1 # === iot_client/app/hardware.py ===
+  2 class HardwareController:
+  3     """Controls the physical or simulated tactile button (GPIO17) and LED (GPIO27)."""
+  4 
+  5     def __init__(
+  6         self,
+  7         *,
+  8         mode: Literal["simulated", "rpi_gpio"] = "simulated",
+  9         button_pin: int = 17,
+ 10         led_pin: int = 27,
+ 11         debounce_ms: int = 50,
+ 12         hold_time_sec: float = 2.0,
+ 13     ) -> None:
+ 14         self.mode = mode
+ 15         self.button_pin = button_pin
+ 16         self.led_pin = led_pin
+ 17         self.hold_time_sec = max(0.1, float(hold_time_sec))
+ 18         self._lock = threading.RLock()
+ 19         self._led_mode: LedMode = "off"
+ 20         self._on_press_cb: Callable[[], None] | None = None
+ 21         self._on_hold_cb: Callable[[], None] | None = None
+ 22         self._held_triggered: bool = False
+ 23         self._pin_factory = MockFactory() if mode == "simulated" else None
+ 24 
+ 25         if self._pin_factory is not None:
+ 26             Device.pin_factory = self._pin_factory
+ 27 
+ 28         factory_kw = {"pin_factory": self._pin_factory} if self._pin_factory is not None else {}
+ 29         self.led = LED(led_pin, **factory_kw)
+ 30         self.button = Button(
+ 31             button_pin,
+ 32             pull_up=True,
+ 33             bounce_time=max(0.01, debounce_ms / 1000.0),
+ 34             hold_time=self.hold_time_sec,
+ 35             **factory_kw,
+ 36         )
+ 37         self.button.when_held = self._handle_held
+ 38         self.button.when_released = self._handle_released
+ 39 
+ 40     @property
+ 41     def led_mode(self) -> LedMode:
+ 42         with self._lock:
+ 43             return self._led_mode
+ 44 
+ 45     def is_led_on(self) -> bool:
+ 46         """Query the actual gpiozero LED pin state (enforces LE-1 anti-covert-recording)."""
+ 47         with self._lock:
+ 48             return bool(self.led.is_lit)
+ 49 
+ 50     def set_led_state(self, mode: LedMode) -> None:
+ 51         """Set LED behavior: off, solid on (recording), slow blink (paused), fast blink
+ 52             (error)."""
+ 53         with self._lock:
+ 54             self._led_mode = mode
+ 55             if mode == "off":
+ 56                 self.led.off()
+ 57             elif mode == "recording":
+ 58                 self.led.on()
+ 59             elif mode == "paused":
+ 60                 self.led.blink(on_time=0.6, off_time=0.6, background=True)
+ 61             elif mode == "error":
+ 62                 self.led.blink(on_time=0.15, off_time=0.15, background=True)
+ 63 
+ 64     def _handle_held(self) -> None:
+ 65         with self._lock:
+ 66             self._held_triggered = True
+ 67             cb = self._on_hold_cb
+ 68         if cb is not None:
+ 69             cb()
+ 70 
+ 71     def _handle_released(self) -> None:
+ 72         with self._lock:
+ 73             if self._held_triggered:
+ 74                 self._held_triggered = False
+ 75                 return
+ 76             cb = self._on_press_cb
+ 77         if cb is not None:
+ 78             cb()
+ 79 
+ 80     def on_button_press(self, callback: Callable[[], None]) -> None:
+ 81         """Register callback invoked on short button press (on release before hold_time)."""
+ 82         with self._lock:
+ 83             self._on_press_cb = callback
+ 84 
+ 85     def on_button_hold(self, callback: Callable[[], None]) -> None:
+ 86         """Register callback invoked when the button is held for hold_time_sec."""
+ 87         with self._lock:
+ 88             self._on_hold_cb = callback
+ 89 
+ 90     def simulate_button_press(self, hold_sec: float = 0.05) -> None:
+ 91         """Trigger a virtual short press through gpiozero MockPin when running simulated."""
+ 92         if self._pin_factory is None:
+ 93             raise RuntimeError("Button simulation is only available in hardware_mode='simulated'")
+ 94         pin = self.button.pin
+ 95         pin.drive_low()
+ 96         time.sleep(max(0.01, min(hold_sec, self.hold_time_sec * 0.5)))
+ 97         pin.drive_high()
+ 98 
+ 99     def simulate_button_hold(self, hold_sec: float | None = None) -> None:
+100         """Trigger a virtual long press (hold) through gpiozero MockPin when running simulated."""
+101         if self._pin_factory is None:
+102             raise RuntimeError("Button simulation is only available in hardware_mode='simulated'")
+103         duration = hold_sec if hold_sec is not None else self.hold_time_sec + 0.15
+104         pin = self.button.pin
+105         pin.drive_low()
+106         time.sleep(max(self.hold_time_sec + 0.05, duration))
+107         pin.drive_high()
+108 
+109     def close(self) -> None:
+110         """Turn off LED and release GPIO pin resources."""
+111         with self._lock:
+112             try:
+113                 self.led.off()
+114             finally:
+115                 self.button.close()
+116                 self.led.close()
+117 
+118 # === iot_client/app/recorder.py ===
+119 def repair_truncated_wav_header(path: Path) -> bool:
+120     """Repair RIFF/data sizes in an unclosed 16-bit mono PCM WAV header after power loss."""
+121     if not path.is_file():
+122         return False
+123     size = path.stat().st_size
+124     if size <= 44:
+125         return False
+126     with path.open("r+b") as fh:
+127         header = fh.read(44)
+128         if len(header) < 44 or header[0:4] != b"RIFF" or header[8:12] != b"WAVE":
+129             return False
+130         riff_size = struct.unpack_from("<I", header, 4)[0]
+131         data_size = struct.unpack_from("<I", header, 40)[0]
+132         expected_riff = size - 8
+133         expected_data = size - 44
+134         if riff_size == expected_riff and data_size == expected_data:
+135             return False
+136         # Trim trailing odd byte so 16-bit PCM stays sample-aligned
+137         aligned_data = expected_data - (expected_data % 2)
+138         aligned_riff = aligned_data + 36
+139         fh.seek(4)
+140         fh.write(struct.pack("<I", aligned_riff))
+141         fh.seek(40)
+142         fh.write(struct.pack("<I", aligned_data))
+143         fh.truncate(44 + aligned_data)
+144         fh.flush()
+145         os.fsync(fh.fileno())
+146     return True
+147 
+148 # === iot_client/app/recorder.py ===
+149     def start_session(
+150         self,
+151         *,
+152         title: str,
+153         participants: list[str] | None = None,
+154         consent_confirmed: bool = False,
+155         consent_method: str = "gpio_button",
+156         language: str = "uk",
+157         description: str | None = None,
+158     ) -> dict[str, Any]:
+159         """Start consent-gated audio capture only after verifying visible LED and MicroSD
+160             space."""
+161         cfg = self.config_store.get()
+162 
+163         with self._lock:
+164             if self._state in ("recording", "paused"):
+165                 raise IoTError("session_already_active", status_code=409)
+166 
+167             if not consent_confirmed:
+168                 raise IoTError("consent_required", status_code=422)
+169 
+170             free_mb = self.get_free_storage_mb()
+171             if free_mb < cfg.min_free_storage_mb:
+172                 self._state = "low_storage"
+173                 self._last_error = "low_storage"
+174                 self.hardware.set_led_state("error")
+175                 raise IoTError(
+176                     "low_storage",
+177                     status_code=507,
+178                     params={"free_mb": free_mb, "min_mb": cfg.min_free_storage_mb},
+179                 )
+180 
+181             # LE-1: Turn on visible LED FIRST and verify actual gpiozero pin state
+182             self.hardware.set_led_state("recording")
+183             if not self.hardware.is_led_on():
+184                 self._state = "error"
+185                 self._last_error = "led_required"
+186                 raise IoTError("led_required", status_code=500)
+187 
+188             local_session_id = f"rpi-{uuid.uuid4().hex[:12]}"
+189             started_at = self.now_utc()
+190             session = self.db.create_session(
+191                 local_session_id=local_session_id,
+192                 title=title.strip(),
+193                 description=description,
+194                 language=language if language in ("uk", "en") else cfg.locale,
+195                 consent_method=consent_method if consent_method in ("gpio_button", "android_app")
+196                     else "gpio_button",
+197                 participants=participants or [],
+198                 started_at_utc=started_at,
+199             )
+200 
+201             self._active_session_id = local_session_id
+202             self._session_started_at = started_at
+203             self._paused_at = None
+204             self._chunk_index = 0
+205             self._last_error = None
+206             self._vad_tracker = AdaptiveVadTracker(
+207                 base_threshold=cfg.vad_base_threshold,
+208                 noise_multiplier=cfg.vad_noise_multiplier,
+209             )
+210             self._frame_queue = queue.Queue(maxsize=512)
+211             self._writer_stop.clear()
+212 
+213             try:
+214                 if self._audio_source_factory is not None:
+215                     self._audio_source = self._audio_source_factory(cfg)
+216                 else:
+217                     self._audio_source = build_audio_source(
+218                         cfg.audio_source,
+219                         sample_rate_hz=cfg.sample_rate_hz,
+220                         frame_ms=cfg.frame_ms,
+221                         input_device_index=cfg.input_device_index,
+222                         wav_input_path=cfg.wav_input_path,
+223                     )
+224                 self._audio_source.start(self._frame_queue)
+225             except Exception as exc:
+226                 self.hardware.set_led_state("off")
+227                 self._active_session_id = None
+228                 self._session_started_at = None
+229                 self._state = "error"
+230                 self._last_error = exc.message_key if isinstance(exc, IoTError) else
+231                     "audio_device_unavailable"
+232                 self.db.update_session(local_session_id, state="completed",
+233                     ended_at_utc=self.now_utc().isoformat())
+234                 if isinstance(exc, IoTError):
+235                     raise
+236                 raise IoTError("audio_device_unavailable", status_code=503) from exc
+237 
+238             self._state = "recording"
+239             self._writer_thread = threading.Thread(
+240                 target=self._writer_loop,
+241                 args=(local_session_id, cfg.data_path / "chunks" / local_session_id),
+242                 daemon=True,
+243                 name=f"iot-writer-{local_session_id}",
+244             )
+245             self._writer_thread.start()
+246             return session
+247 
+248 # === iot_client/app/sync_client.py ===
+249     def sync_once(self) -> dict[str, Any]:
+250         """Synchronize all pending sessions in deterministic order (serialized across threads)."""
+251         with self._sync_lock:
+252             return self._sync_once_locked()
+253 
+254     def _sync_once_locked(self) -> dict[str, Any]:
+255         cfg = self.config_store.get()
+256         result: dict[str, Any] = {
+257             "status": "skipped",
+258             "sessions_synced": 0,
+259             "chunks_uploaded": 0,
+260             "markers_uploaded": 0,
+261         }
+262         if cfg.offline_mode:
+263             self._set_status("offline")
+264             result["status"] = "offline"
+265             return result
+266         if not cfg.device_token:
+267             self._set_status("unprovisioned")
+268             result["status"] = "unprovisioned"
+269             return result
+270 
+271         pending = self.db.list_pending_sessions()
+272         if not pending:
+273             self._set_status("ok")
+274             result["status"] = "ok"
+275             return result
+276 
+277         client, should_close = self._client()
+278         try:
+279             for session in pending:
+280                 sid = session["local_session_id"]
+281                 meeting_id = session.get("remote_meeting_id")
+282                 chunks = self.db.list_chunks(sid)
+283 
+284                 # 1. Idempotent session registration with explicit consent and first_chunk_sha256
+285                 if not session["session_registered"] or not meeting_id:
+286                     first_sha = session.get("first_chunk_sha256")
+287                     if not first_sha and chunks and chunks[0]["chunk_index"] == 0:
+288                         first_sha = chunks[0]["sha256"]
+289                     payload: dict[str, Any] = {
+290                         "local_session_id": sid,
+291                         "title": session["title"],
+292                         "description": session.get("description"),
+293                         "language": session["language"],
+294                         "started_at": session["started_at_utc"],
+295                         "led_on": True,
+296                         "consent_method": session["consent_method"],
+297                         "participants": session["participants"],
+298                     }
+299                     if first_sha:
+300                         payload["first_chunk_sha256"] = first_sha
+301 
+302                     resp = client.post(
+303                         "/api/v1/device/sessions",
+304                         headers=self._headers(),
+305                         json=payload,
+306                     )
+307                     if resp.status_code in (401, 403):
+308                         self._set_status("auth_error", f"HTTP {resp.status_code}")
+309                         result["status"] = "auth_error"
+310                         return result
+311                     resp.raise_for_status()
+312                     meeting_id = resp.json()["meeting_id"]
+313                     self.db.update_session(
+314                         sid,
+315                         remote_meeting_id=meeting_id,
+316                         session_registered=True,
+317                         last_error=None,
+318                     )
+319 
+320                 # 2. Upload unsynced WAV chunks in ascending chunk_index order with SHA-256
+321                 unsynced_chunks = self.db.list_chunks(sid, unsynced_only=True)
+322                 chunk_error = False
+323                 for chunk in unsynced_chunks:
+324                     path = Path(chunk["file_path"])
+325                     if not path.is_file():
+326                         self.db.mark_chunk_synced(chunk["id"], error="missing_file")
+327                         chunk_error = True
+328                         continue
+329                     with path.open("rb") as fh:
+330                         resp = client.post(
+331                             f"/api/v1/meetings/{meeting_id}/audio",
+332                             headers={
+
+
+ДОДАТОК Б
+(обов’язковий)
+Фрагменти програмного коду налаштування та локалізації IoT-клієнта
+
+
+Б.1 - Валідація конфігурації, маскування секретів та локалізація uk/en
+
+  1 # === iot_client/app/config.py ===
+  2 def mask_secret(value: str) -> str:
+  3     """Return masked representation of a secret token without exposing its full value."""
+  4     if not value:
+  5         return ""
+  6     if len(value) <= 4:
+  7         return "****"
+  8     return f"****{value[-4:]}"
+  9 
+ 10 
+ 11 def _is_masked(value: Any) -> bool:
+ 12     return isinstance(value, str) and value.startswith("****")
+ 13 
+ 14 
+ 15 class IoTConfig(BaseModel):
+ 16     """Complete runtime configuration for the Raspberry Pi Zero 2 W recorder node."""
+ 17 
+ 18     model_config = ConfigDict(extra="ignore")
+ 19 
+ 20     # Identity and central server connection
+ 21     device_name: str = Field(default="VeriMeet RPi Zero 2 W", min_length=2, max_length=120)
+ 22     hardware_id: str = Field(default="rpi-z2w-001", min_length=3, max_length=100)
+ 23     firmware_version: str = Field(default="1.0.0", min_length=1, max_length=32)
+ 24     server_url: str = Field(default="http://127.0.0.1:8000", min_length=7, max_length=512)
+ 25     device_token: str = Field(default="", max_length=256)
+ 26     verify_tls: bool = True
+ 27     ca_cert_path: str | None = None
+ 28     client_cert_path: str | None = None
+ 29     client_key_path: str | None = None
+ 30 
+ 31     # Local API for Android companion app
+ 32     local_api_host: str = Field(default="127.0.0.1", min_length=1, max_length=128)
+ 33     local_api_port: int = Field(default=8080, ge=1024, le=65535)
+ 34     local_api_key: str = Field(default="verimeet-local-dev-key", min_length=8, max_length=256)
+ 35     local_tls_cert_path: str | None = None
+ 36     local_tls_key_path: str | None = None
+ 37 
+ 38     # Hardware GPIO abstraction
+ 39     hardware_mode: Literal["simulated", "rpi_gpio"] = "simulated"
+ 40     button_gpio_pin: int = Field(default=17, ge=0, le=27)
+ 41     led_gpio_pin: int = Field(default=27, ge=0, le=27)
+ 42     debounce_ms: int = Field(default=50, ge=10, le=1000)
+ 43 
+ 44     # Audio capture and RMS/VAD parameters (MF-2, BR-2)
+ 45     audio_source: Literal["microphone", "wav_file", "synthetic"] = "synthetic"
+ 46     input_device_index: int | None = Field(default=None, ge=0)
+ 47     wav_input_path: str | None = None
+ 48     sample_rate_hz: int = Field(default=16000, ge=8000, le=48000)
+ 49     channels: int = Field(default=1, ge=1, le=1)
+ 50     frame_ms: int = Field(default=20, ge=10, le=50)
+ 51     vad_base_threshold: float = Field(default=0.02, gt=0.0, le=1.0)
+ 52     vad_noise_multiplier: float = Field(default=1.5, ge=1.0, le=5.0)
+ 53     chunk_duration_sec: int = Field(default=30, ge=2, le=300)
+ 54     auto_pause_silence_sec: float = Field(default=0.0, ge=0.0, le=300.0)
+ 55 
+ 56     # Storage and offline sync queue (BR-4, MF-9)
+ 57     data_dir: str = Field(default="iot_data", min_length=1, max_length=512)
+ 58     min_free_storage_mb: int = Field(default=500, ge=10, le=102400)
+ 59     simulated_free_storage_mb: int | None = Field(default=None, ge=0, le=1024000)
+ 60     heartbeat_interval_sec: int = Field(default=30, ge=5, le=3600)
+ 61     sync_interval_sec: int = Field(default=10, ge=1, le=600)
+ 62     max_backoff_sec: int = Field(default=300, ge=5, le=3600)
+ 63     offline_mode: bool = False
+ 64 
+ 65     # Localization and internationalization
+ 66     locale: Literal["uk", "en"] = "uk"
+ 67     timezone: str = Field(default="Europe/Kyiv", max_length=64)
+ 68     unit_system: Literal["metric", "imperial"] = "metric"
+ 69 
+ 70     @field_validator("server_url")
+ 71     @classmethod
+ 72     def check_server_url(cls, value: str) -> str:
+ 73         cleaned = value.strip().rstrip("/")
+ 74         if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+ 75             raise ValueError("server_url must start with http:// or https://")
+ 76         return cleaned
+ 77 
+ 78     @field_validator("timezone")
+ 79     @classmethod
+ 80     def check_timezone(cls, value: str) -> str:
+ 81         return _validate_timezone(value.strip())
+ 82 
+ 83     @field_validator("auto_pause_silence_sec")
+ 84     @classmethod
+ 85     def check_auto_pause(cls, value: float) -> float:
+ 86         if 0.0 < value < 5.0:
+ 87             raise ValueError("auto_pause_silence_sec must be 0 (disabled) or >= 5.0 seconds")
+ 88         return value
+ 89 
+ 90     @model_validator(mode="after")
+ 91     def check_distinct_pins(self) -> "IoTConfig":
+ 92         if self.button_gpio_pin == self.led_gpio_pin:
+ 93             raise ValueError("button_gpio_pin and led_gpio_pin must be different")
+ 94         return self
+ 95 
+ 96     @property
+ 97     def data_path(self) -> Path:
+ 98         return Path(self.data_dir).expanduser().resolve()
+ 99 
+100 # === iot_client/app/config.py ===
+101 class ConfigStore:
+102     """Thread-safe JSON configuration persistence with validation and secret masking."""
+103 
+104     def __init__(self, path: Path | str | None = None, *, apply_env: bool = True) -> None:
+105         self.path = Path(path or os.environ.get("VERIMEET_IOT_CONFIG_PATH",
+106             "iot_data/device_config.json"))
+107         self._lock = threading.RLock()
+108         self._config = self._load(apply_env=apply_env)
+109 
+110     def _load(self, *, apply_env: bool) -> IoTConfig:
+111         data: dict[str, Any] = {}
+112         if self.path.is_file():
+113             try:
+114                 loaded = json.loads(self.path.read_text(encoding="utf-8"))
+115                 if isinstance(loaded, dict):
+116                     data.update(loaded)
+117             except (OSError, ValueError):
+118                 pass
+119         if apply_env:
+120             data.update(_env_overrides())
+121         try:
+122             return IoTConfig.model_validate(data)
+123         except ValidationError:
+124             return IoTConfig()
+125 
+126     def _save_locked(self) -> None:
+127         self.path.parent.mkdir(parents=True, exist_ok=True)
+128         tmp_path = self.path.with_suffix(".tmp")
+129         payload = json.dumps(self._config.model_dump(mode="json"), ensure_ascii=False, indent=2)
+130         tmp_path.write_text(payload, encoding="utf-8")
+131         tmp_path.replace(self.path)
+132 
+133     def get(self) -> IoTConfig:
+134         with self._lock:
+135             return self._config.model_copy(deep=True)
+136 
+137     def update(self, patch: dict[str, Any]) -> IoTConfig:
+138         """Validate and persist a partial configuration update."""
+139         with self._lock:
+140             merged = self._config.model_dump(mode="json")
+141             for key, value in patch.items():
+142                 if key not in IoTConfig.model_fields:
+143                     raise IoTError("invalid_config", status_code=422, params={"field": key})
+144                 if key in SECRET_FIELDS and _is_masked(value):
+145                     continue
+146                 merged[key] = value
+147             try:
+148                 validated = IoTConfig.model_validate(merged)
+149             except ValidationError as exc:
+150                 loc = exc.errors()[0].get("loc") or ("config",)
+151                 raise IoTError(
+152                     "invalid_config",
+153                     status_code=422,
+154                     params={"field": str(loc[0])},
+155                 ) from exc
+156             self._config = validated
+157             self._save_locked()
+158             return self._config.model_copy(deep=True)
+159 
+160     def reset(self, *, preserve_identity: bool = True) -> IoTConfig:
+161         """Reset settings to defaults, optionally preserving device identity and tokens."""
+162         with self._lock:
+163             defaults = IoTConfig().model_dump(mode="json")
+164             if preserve_identity:
+165                 for key in ("device_name", "hardware_id", "server_url", "device_token",
+166                     "local_api_key", "data_dir"):
+167                     defaults[key] = getattr(self._config, key)
+168             self._config = IoTConfig.model_validate(defaults)
+169             self._save_locked()
+170             return self._config.model_copy(deep=True)
+171 
+172 # === iot_client/app/i18n.py ===
+173 def to_local_datetime(dt_utc: datetime, tz_name: str = "Europe/Kyiv") -> datetime:
+174     """Convert UTC datetime into the configured IANA local timezone."""
+175     if dt_utc.tzinfo is None:
+176         dt_utc = dt_utc.replace(tzinfo=timezone.utc)
+177     try:
+178         tz = ZoneInfo(tz_name)
+179     except ZoneInfoNotFoundError:
+180         tz = timezone.utc
+181     return dt_utc.astimezone(tz)
+182 
+183 
+184 def format_datetime_local(
+185     dt_utc: datetime | None, tz_name: str = "Europe/Kyiv", locale: str = "uk"
+186 ) -> str | None:
+187     """Convert UTC datetime into IANA local timezone with locale-specific format."""
+188     if dt_utc is None:
+189         return None
+190     local_dt = to_local_datetime(dt_utc, tz_name)
+191     offset = local_dt.utcoffset()
+192     if offset is None:
+193         offset_str = "UTC"
+194     else:
+195         total_mins = int(offset.total_seconds() // 60)
+196         sign = "+" if total_mins >= 0 else "-"
+197         hrs, mins = divmod(abs(total_mins), 60)
+198         offset_str = f"UTC{sign}{hrs:02d}:{mins:02d}"
+199 
+200     if locale == "en":
+201         return f"{local_dt.strftime('%Y-%m-%d %I:%M:%S %p')} ({offset_str})"
+202     return f"{local_dt.strftime('%d.%m.%Y %H:%M:%S')} ({offset_str})"
+203 
+204 
+205 def format_storage_mb(free_mb: int, unit_system: str = "metric", locale: str = "uk") -> str:
+206     """Format storage capacity in metric (SI MB/GB) or imperial/binary (MiB/GiB) units."""
+207     if free_mb < 0:
+208         free_mb = 0
+209     if unit_system == "imperial":
+210         if free_mb >= 1024:
+211             return f"{free_mb / 1024.0:.2f} GiB"
+212         return f"{free_mb} MiB"
+213     if free_mb >= 1000:
+214         unit = "ГБ" if locale == "uk" else "GB"
+215         return f"{free_mb / 1000.0:.2f} {unit}"
+216     unit = "МБ" if locale == "uk" else "MB"
+217     return f"{free_mb} {unit}"
+218 
+219 
+220 def format_distance_range(
+221     min_meters: float, max_meters: float, unit_system: str = "metric", locale: str = "uk"
+222 ) -> str:
+223     """Format microphone effective distance range (3-4 m) in metric or imperial units."""
+224     if unit_system == "imperial":
+225         return f"{min_meters * 3.28084:.1f}-{max_meters * 3.28084:.1f} ft"
+226     unit = "м" if locale == "uk" else "m"
+227     return f"{min_meters:.1f}-{max_meters:.1f} {unit}"
+228 
+229 
+230 def locale_sort_key(value: str | None, locale: str = "uk") -> tuple[tuple[int, int, str], ...]:
+231     """Build collation sort key honoring Ukrainian alphabet order (ґ, є, і, ї)."""
+232     if not value:
+233         return ()
+234     text = value.strip().casefold()
+235     if locale != "uk":
+236         return tuple((0, ord(ch), ch) for ch in text)
+237 
+238     parts: list[tuple[int, int, str]] = []
+239     for ch in text:
+240         if ch in _UK_ORDER:
+241             parts.append((1, _UK_ORDER[ch], ch))
+242         elif "a" <= ch <= "z":
+243             parts.append((2, ord(ch), ch))
+244         elif ch.isdigit():
+245             parts.append((0, ord(ch), ch))
+246         else:
+247             parts.append((3, ord(ch), ch))
+248     return tuple(parts)
+
+
+Б.2 - Захищений локальний REST API (X-Local-Api-Key, запис і конфігурація)
+
+  1 # === iot_client/app/local_api.py ===
+  2 def create_local_app(runtime: IoTRuntime, *, manage_lifecycle: bool = True) -> FastAPI:
+  3     """Create the local REST API application exposed on the Raspberry Pi LAN interface."""
+  4 
+  5     @asynccontextmanager
+  6     async def _lifespan(_: FastAPI):
+  7         yield
+  8         if manage_lifecycle:
+  9             runtime.close()
+ 10 
+ 11     app = FastAPI(
+ 12         title="VeriMeet IoT Local API",
+ 13         version="1.0.0",
+ 14         description=(
+ 15             "Захищений локальний REST API IoT-пристрою Raspberry Pi Zero 2 W "
+ 16             "для керування записом, отримання офлайн-файлів та налаштування клієнта."
+ 17         ),
+ 18         openapi_tags=LOCAL_OPENAPI_TAGS,
+ 19         lifespan=_lifespan,
+ 20     )
+ 21 
+ 22     @app.exception_handler(IoTError)
+ 23     def handle_iot_error(request: Request, exc: IoTError) -> JSONResponse:
+ 24         locale = resolve_locale(
+ 25             request.headers.get("Accept-Language"),
+ 26             fallback=runtime.config_store.get().locale,
+ 27         )
+ 28         return JSONResponse(
+ 29             status_code=exc.status_code,
+ 30             content={
+ 31                 "error_code": exc.message_key,
+ 32                 "detail": t(exc.message_key, locale, **exc.params),
+ 33             },
+ 34         )
+ 35 
+ 36     def require_local_key(
+ 37         x_local_api_key: str | None = Header(default=None, alias="X-Local-Api-Key"),
+ 38     ) -> None:
+ 39         expected = runtime.config_store.get().local_api_key
+ 40         if not x_local_api_key or not secrets.compare_digest(x_local_api_key, expected):
+ 41             raise IoTError("unauthorized_local", status_code=401)
+ 42 
+ 43     @app.get("/local/health", tags=["health"], summary="Перевірка стану IoT-клієнта")
+ 44     def health() -> dict[str, str]:
+ 45         return {
+ 46             "status": "ok",
+ 47             "hardware_mode": runtime.hardware.mode,
+ 48             "state": runtime.recorder.status_snapshot()["state"],
+ 49         }
+ 50 
+ 51     @app.get("/simulator", response_class=HTMLResponse, tags=["simulator"], summary="Вебконсоль
+ 52         симулятора")
+ 53     def simulator_page() -> HTMLResponse:
+ 54         if SIMULATOR_HTML_PATH.is_file():
+ 55             return HTMLResponse(SIMULATOR_HTML_PATH.read_text(encoding="utf-8"))
+ 56         return HTMLResponse("<h1>VeriMeet IoT Simulator UI missing</h1>", status_code=404)
+ 57 
+ 58     @app.get("/local/status", tags=["status"], dependencies=[Depends(require_local_key)],
+ 59         summary="Повний стан пристрою та VAD-метрики")
+ 60     def get_status(request: Request) -> dict[str, Any]:
+ 61         locale = resolve_locale(
+ 62             request.headers.get("Accept-Language"),
+ 63             fallback=runtime.config_store.get().locale,
+ 64         )
+ 65         snap = runtime.recorder.status_snapshot(locale_override=locale)
+ 66         snap["sync"] = runtime.sync_client.status_dict()
+ 67         return snap
+ 68 
+ 69     @app.post("/local/time-sync", tags=["status"], dependencies=[Depends(require_local_key)],
+ 70         summary="Калібрування годинника пристрою")
+ 71     def sync_time(payload: TimeSyncIn) -> dict[str, Any]:
+ 72         offset = runtime.recorder.set_clock_offset(payload.client_time_utc)
+ 73         return {"clock_offset_sec": offset, "device_time_utc":
+ 74             runtime.recorder.now_utc().isoformat()}
+ 75 
+ 76     @app.post("/local/session/start", tags=["recording"],
+ 77         dependencies=[Depends(require_local_key)], summary="Почати запис (із перевіркою LE-1 і BR-4)")
+ 78     def start_session(payload: SessionStartIn) -> dict[str, Any]:
+ 79         return runtime.recorder.start_session(
+ 80             title=payload.title,
+ 81             description=payload.description,
+ 82             language=payload.language,
+ 83             consent_confirmed=payload.consent_confirmed,
+ 84             consent_method=payload.consent_method,
+ 85             participants=payload.participants,
+ 86         )
+ 87 
+ 88     @app.post("/local/session/pause", tags=["recording"],
+ 89         dependencies=[Depends(require_local_key)], summary="Поставити запис на паузу")
+ 90     def pause_session() -> dict[str, Any]:
+ 91         return runtime.recorder.pause_session()
+ 92 
+ 93     @app.post("/local/session/resume", tags=["recording"],
+ 94         dependencies=[Depends(require_local_key)], summary="Відновити запис після паузи")
+ 95     def resume_session() -> dict[str, Any]:
+ 96         return runtime.recorder.resume_session()
+ 97 
+ 98     @app.post("/local/session/stop", tags=["recording"],
+ 99         dependencies=[Depends(require_local_key)], summary="Зупинити запис та поставити в чергу")
+100     def stop_session() -> dict[str, Any]:
+101         session = runtime.recorder.stop_session()
+102         runtime.sync_worker.trigger_now()
+103         return session
+104 
+105     @app.post("/local/button/press", tags=["hardware"],
+106         dependencies=[Depends(require_local_key)], summary="Емуляція кнопки GPIO17")
+107     def press_virtual_button(
+108         long_press: bool = Query(
+109             default=False,
+110             description="false — коротке натискання (старт / пауза / відновлення); true —
+111                 утримання 2 с (завершення запису).",
+112         ),
+113     ) -> dict[str, Any]:
+114         if long_press:
+115             runtime.hardware.simulate_button_hold()
+116             runtime.sync_worker.trigger_now()
+117         else:
+118             runtime.hardware.simulate_button_press()
+119         return runtime.recorder.status_snapshot()
+120 
+121     @app.post("/local/session/markers", tags=["recording"],
+122         dependencies=[Depends(require_local_key)], summary="Додати мітку «Важливий момент» (ф. 2.4)")
+123     def add_marker(payload: MarkerIn) -> dict[str, Any]:
+124         return runtime.recorder.add_important_moment(
+125             label=payload.label,
+126             event_time_utc=payload.event_time_utc,
+127         )
+128 
+129     @app.get("/local/sessions", tags=["queue"], dependencies=[Depends(require_local_key)],
+130         summary="Локальна черга сесій (SQLite WAL)")
+131     def list_sessions(
+132         request: Request,
+133         sort_by: Literal["created_desc", "title_asc", "title_desc"] = Query(
+134             default="created_desc",
+135             description="Порядок сортування (title_asc / title_desc враховують українську
+136                 абетку).",
+137         ),
+138     ) -> list[dict[str, Any]]:
+139         locale = resolve_locale(
+140             request.headers.get("Accept-Language"),
+141             fallback=runtime.config_store.get().locale,
+142         )
+143         items = runtime.db.list_sessions(sort_by=sort_by, locale=locale)
+144         for item in items:
+145             item["chunks"] = runtime.db.list_chunks(item["local_session_id"])
+146             markers = runtime.db.list_markers(item["local_session_id"])
+147             for m in markers:
+148                 m["timecode"] = format_timecode(m["offset_sec"])
+149             item["markers"] = markers
+150             item["pauses"] = runtime.db.list_pauses(item["local_session_id"])
+151         return items
+152 
+153     @app.get(
+154         "/local/sessions/{local_session_id}/chunks/{chunk_index}/download",
+155         tags=["queue"],
+156         dependencies=[Depends(require_local_key)],
+157         summary="Завантажити локальний WAV-блок",
+158     )
+
+
+ДОДАТОК В
+(довідковий)
+Посилання на репозиторій програмного коду
+
+Повний програмний код IoT-клієнта програмної системи «VeriMeet», специфікація локального REST API, UML-діаграми та автоматизовані тести розміщено у відкритому Git-репозиторії проєкту на платформі GitHub:
+Репозиторій GitHub: https://github.com/blchk07/Verimeet (основна гілка main, каталог IoT-клієнта iot_client/).
+Основні складові IoT-клієнта в репозиторії:
+- iot_client/app/ - вихідний код клієнта (hardware.py, audio_capture.py, dsp.py, recorder.py, storage_db.py, sync_client.py, config.py, i18n.py, local_api.py, cli.py, exceptions.py);
+- iot_client/app/static/simulator.html - діагностична вебконсоль емулятора плати;
+- iot_client/tests/ - модульні та інтеграційні тести pytest (18 тестових сценаріїв);
+- iot_client/docs/openapi.json - специфікація локального REST API OpenAPI 3.1 (20 маршрутів, 21 операція);
+- iot_client/docs/diagrams/ - вихідні файли PlantUML UML-діаграм прецедентів і діяльності (iot_use_case.puml, iot_activity.puml).
